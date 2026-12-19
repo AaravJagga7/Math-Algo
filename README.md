@@ -22,9 +22,9 @@ node smoke.mjs
 npm.cmd run dev
 ```
 
-Open http://localhost:5180/ and http://127.0.0.1:8765/docs. The smoke script starts and closes its own preview server on port 5180. Set CHROME to the Chrome executable path if it differs from the Windows default. Activate the virtual environment for the shorter Python commands below. The backend uses NumPy and FastAPI. Scikit-learn is used in verification only.
+Open http://localhost:5180/ and http://127.0.0.1:8765/docs. The smoke script starts and closes its own preview server on an available loopback port. Set CHROME to the Chrome executable path if it differs from the Windows default. Activate the virtual environment for the shorter Python commands below. The backend uses NumPy and FastAPI. Scikit-learn is used in verification only.
 
-After building, stop the local servers and run `python -m backend.smoke` from the root with the environment active for the populated browser check. It uses disposable synthetic fixtures on ports 8765 and 5180.
+After building, run `python -m backend.smoke` from the root with the environment active. This check uses disposable synthetic fixtures, isolated local ports and a temporary Chrome profile. It exercises loading, populated, stale and missing model states.
 
 ## Source layout
 
@@ -53,7 +53,11 @@ $env:OMP_NUM_THREADS = "1"
 .\.venv\Scripts\python.exe -m scripts.research all --resume --repeats 10
 ```
 
-Each output is published from a complete temporary file using a hard link on the local filesystem. Use an NTFS workspace. A crash may leave a .partial file. Resume verifies completed files against the data hash, backend and scripts fingerprint, seed and timing repetition count. The interrupted experiment restarts from its beginning. Keep thread settings and hardware fixed and check the recorded environment. Use `--archive` instead of `--resume` for a fresh run. It moves selected files to a timestamped artifacts/archive directory. Archiving E08 also moves E12. Without either flag existing outputs are protected. The full suite may take considerable time, particularly FD scaling. No training occurs at startup.
+Each output is published from a complete temporary file using a hard link on the local filesystem. Use an NTFS workspace. A crash may leave a .partial file. The interrupted experiment restarts from its beginning. The full suite may take considerable time, particularly FD scaling. No training occurs at startup.
+
+The application and runner require schema 3, the expected dataset hash, current Python source fingerprint under backend and scripts, seed, objective and solver settings. E12 additionally requires an exact match with the current E08 model. Incompatible artifacts remain on disk. The API returns 409 and shows a reason in the experiment list. Reload the application after regenerating artifacts.
+
+Resume checks existing jobs before starting new ones. For timing runs it compares Python and NumPy versions, OS, processor, NumPy build configuration, thread environment variables and repetitions. Keep the same physical hardware and workload. Restore the recorded configuration to resume. For an intentional fresh run, substitute `--archive` for `--resume`. This moves prior outputs to a timestamped artifacts/archive directory. Archiving E08 also moves E12. Without either flag existing outputs are protected.
 
 For a staged review, run individual jobs with the environment activated
 
@@ -78,9 +82,19 @@ Use the same command with E02 through E07, E09, E10 or E11 for the other protoco
 - backend/experiments/eda.py produces separate development and full summaries using 12 common histogram bins per feature across classes. Statistics exclude unmeasured entries. Association matrices use pairwise observed rows, tied average ranks and sample covariance. VIF uses median-filled columns and returns null for constant or numerically redundant terms. Outlier counts use 1.5 interquartile ranges. Duplicates remain in the data.
 - E11 uses identical folds and penalty 0.01 for the recorded, mean, median, five-indicator and three ablation variants. These diagnostic comparisons do not expand the E08 selection grid. E09 displays paths for the fixed M1 representation.
 - The solver records termination and work counts. Rank checks and the FD positive-definiteness guard are part of solver time. A singular, indefinite or non-descent step stops the affected method. Only explicitly damped methods retry rejected steps. A separating coefficient vector invalidates a small-gradient convergence claim for unregularized fits. This witness check cannot exclude every form of quasi-separation. backend/experiments/inspection.py replays first, middle and final states on a separate objective for designs with at most 33 parameters. Large designs retain final curvature. Step diagnostics use the accepted correction and step size.
-- backend/experiments/timing.py summarizes successful samples with quartiles and median. Failed runs remain recorded. Scaling fits require five distinct valid sizes. The log-log display uses successful medians. Traces use separate instrumented runs. Larger curves are subsampled for display. Inspect saved files for full values.
+- backend/experiments/timing.py summarizes successful samples with quartiles and median. E03 varies predictor count d, E04 varies rows n. The parameter count is d + 1. Each valid size contributes one median to an unweighted base-10 log-log fit. The plot uses isolated measurements and dashed fits over the measured range. Fits require five distinct valid sizes and a converged trace. Constant timings have undefined R². Total runtime includes iteration count. Per-step time averages over accepted iterations. Inspect failures and sample counts alongside the estimates.
+- E09 uses fixed M1 terms across penalties. Failed fits break the path. E11 compares one named coefficient at a time across variants at fixed λ. An excluded predictor has no coefficient. A measured zero remains zero. E08 compares parameter counts and median training-fold Hessian condition at each candidate's fitted coefficients. Undefined conditions remain visible. Only development loss and the documented tie rule determine selection.
+- Compare objective gaps only within a shared case. Each gap is measured from the lowest successful final loss. A single successful solution has no comparator. Gradient tolerance alone cannot establish the existence of a finite solution under separation.
 
-For a demonstration, start with readiness and the source hash, compare EDA populations, enter synthetic measurements with insulin blank, and expand the prediction trace. Compare E01 and E02 in Optimization, inspect curvature checkpoints, review validation and locked evaluation separately, then inspect scaling, separation and provenance. The browser fixture command uses reduced synthetic cases for all twelve views and checks resume without producing team results.
+Overview separates the analytic landscape demonstration from recorded results. Prediction sends the eight inputs to the validated studio endpoint. Dataset separates development and full-population summaries. Optimization groups trajectories, curvature, scaling and numerical stability. Model Evaluation separates development selection from reserved outcomes, calibration and robustness.
+
+To refresh the ten desktop and mobile previews, build the frontend and run the following from the root. This writes labeled synthetic previews in `screenshots/` and checks all twelve investigations and EDA in a temporary workspace.
+
+```powershell
+$env:CURVANCE_SCREENSHOTS = "1"
+.\.venv\Scripts\python.exe -m backend.smoke
+Remove-Item Env:CURVANCE_SCREENSHOTS
+```
 
 The team reviews code, runs assessed experiments, computes timing summaries and log-log slopes, and prepares its own plots, tables, derivations, interpretations, report, presentation and required AI-use record. The sections below document the original project. The original training command overwrites backend/model.json and is unnecessary for Curvance.
 

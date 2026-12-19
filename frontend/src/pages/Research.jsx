@@ -1,22 +1,36 @@
 import {useState} from 'react'
-import {Bars, Chart, Fields, fmt} from '../components/Results.jsx'
-import {useData} from '../services/api.js'
-import {Convergence} from './Optimization.jsx'
-import Evaluation from './Evaluation.jsx'
+import {Bars, Chart, Fields, fmt, Comparison} from '../components/Results.jsx'
+import {useData,message,available} from '../services/api.js'
+import {Convergence,Stationarity} from './Optimization.jsx'
+import {coefficient,featureNames,penaltyPaths,scalingSeries,methodName} from '../services/research.js'
 
-const titles=['Shared benchmark','Stabilization','Dimension scaling','Sample scaling','Separation','Collinearity','Difference steps','Model selection','Regularization','Initialization','Missing measurements','Calibration']
-const available=s=>['Available','Contains failures'].includes(s)
+const titles=['Shared benchmark','Stabilization','Dimension scaling','Sample scaling','Separation','Collinearity','Finite-difference accuracy','Model selection','Regularization','Initialization & learning rate','Missing measurements','Calibration']
 
-export function ModelPaths({data}){
-  const rows=data.filter(r=>r.fit.status==='converged')
-  const names=rows[0]?.preprocessing?.features
-  return <>{names && <Chart title="M1 coefficient paths" x="Penalty λ" y="Standardized coefficient"
-    series={names.map((name,j)=>({name,points:rows.map(r=>[r.cv.lam,r.fit.beta[j+1]])}))}/>}
-    <Bars title="Development log loss · converged candidates" entries={data.filter(r=>r.cv.status==='converged').map(r=>[r.cv.name+' · '+r.cv.impute+' · λ '+r.cv.lam,r.cv.log_loss])}/>
+function Ablations({data}){
+  const names=featureNames(data)
+  const [feature,choose]=useState(names[0])
+  return <>
+    <label>Compare a fitted term · fixed λ {data[0].cv.lam}
+      <select value={feature} onChange={event=>choose(event.target.value)}>
+        {names.map(name=><option key={name}>{name}</option>)}
+      </select>
+    </label>
+    <Bars title={'Coefficient per standard deviation · '+feature} entries={data.map(row=>[
+      row.cv.name+' · '+row.cv.impute,coefficient(row,feature)
+    ])}/>
+    <p>Each coefficient uses its own training standard deviation. Excluded means the term was absent from that model.</p>
+  </>
+}
+
+export function ModelPaths({data,experiment='E09'}){
+  return <>{experiment==='E11'?<Ablations data={data}/>:<Chart title="M1 coefficient paths" x="Penalty λ" y="Standardized coefficient" series={penaltyPaths(data)}/>}
+    <Bars title="Development log loss" entries={data.map(r=>[r.cv.name+' · '+r.cv.impute+' · λ '+r.cv.lam,r.cv.status==='converged'?r.cv.log_loss:r.cv.status])}/>
     {data.map(({cv,fit,norm,curvature,sensitivity},i)=><details key={i}>
       <summary>{cv.name} · {cv.impute} · λ {cv.lam} · fit {fit.status} · CV {cv.status}</summary>
-      <p>{cv.features?.join(' · ')}</p><Fields data={cv}/><Fields data={{coefficient_norm:norm,condition:curvature?.condition??null}}/>
-      {sensitivity&&<Fields data={sensitivity}/>}</details>)}</>
+      <p>{cv.features?.join(' · ')}</p>
+      <Fields data={{parameters:cv.parameters,cv_auc:cv.auc,cv_accuracy:cv.accuracy,
+        coefficient_norm:norm,condition:curvature?.condition??null}}/>
+      {sensitivity&&<Bars title="Probability change per unit at development medians" entries={Object.entries(sensitivity).filter(([key,v])=>v!=null && cv.features.includes(key))}/>}</details>)}</>
 }
 
 function Benchmark({id,data}){
@@ -24,7 +38,7 @@ function Benchmark({id,data}){
   const {cases,scaling}=data, current=cases[index]
   const scale=['E03','E04'].includes(id)
   const axis=id==='E03'?'d':'n'
-  const methods=cases[0].runs.map(r=>r.method)
+  const fits=scaling.filter(r=>r.metric===metric)
   const label=c=>({
     E03:'d '+c.d,E04:'n '+c.n,E05:c.mode+' λ '+c.lam,E06:'ρ '+c.rho,
     E07:'h '+c.h,E10:(c.start==='zero'?'Zero':'Seeded')+' · GD '+c.rate
@@ -33,40 +47,49 @@ function Benchmark({id,data}){
     {['E01','E02'].includes(id) && <Convergence runs={current.runs}/>}
     {scale && <><label>Time measure<select value={metric} onChange={e=>measure(e.target.value)}>
       <option value="seconds">Total</option><option value="per_step">Per accepted step</option></select></label>
-      <Chart title="Empirical scaling · successful samples only" x={'log₁₀ '+(axis==='d'?'features':'rows')} y="log₁₀ median seconds"
-        series={methods.map(name=>({name,points:cases.map(c=>{
-          const r=c.runs.find(r=>r.method===name)
-          return [Math.log10(c[axis]),r?.status==='converged'?Math.log10(r.timing?.[metric]?.median):NaN]
-        })}))}/>
-      {scaling.filter(r=>r.metric===metric).map(r=><Fields key={r.method} data={r}/>)}
-      <p>Per-step reference for n rows and p parameters · GD O(np), dense Newton and FD O(np² + p³). Including the design, GD uses O(np + p) storage and dense methods O(np + p²). Traced step peaks exclude the design and may omit native workspaces.</p></>}
+      <Chart title="Timing medians · dashed least-squares fits" x={'log₁₀ '+(axis==='d'?'features d':'rows n')} y={metric==='seconds'?'log₁₀ total seconds':'log₁₀ seconds per accepted step'}
+        series={scalingSeries(cases,scaling,axis,metric)}/>
+      <Comparison title="log₁₀ time = intercept + exponent × log₁₀ size"
+        headers={['Optimizer','Fit','Sizes','Valid samples','Failed samples','Intercept','Exponent','R²']}
+        rows={fits.map(f=>[methodName(f.method),f.status,f.valid_sizes,f.measurements,f.failed_samples,f.intercept,f.slope,f.r_squared])}/>
+      <small>At least five valid sizes are required. R² is undefined for constant timings. Each size contributes one median.</small>
+      <Comparison title="Successful timing samples and interquartile range (seconds)"
+        headers={[axis,'Method','Trace status','Valid','Failed','Q1','Median','Q3']}
+        rows={cases.flatMap(c=>c.runs.map(r=>{
+          const t=r.timing[metric]
+          return [c[axis],methodName(r.method),r.status,t?.count??0,r.timing.failures,t?.q1,t?.median,t?.q3]
+        }))}/>
+      <p>With p = d + 1 including the intercept, one GD step costs O(np), dense Newton and FD O(np² + p³). Total time also depends on iteration count. The fitted exponent describes only the measured range.</p>
+      <small>Including the design, GD storage is O(np + p) and dense storage O(np + p²). Traced peaks exclude the design and may omit native workspaces.</small></>}
     {['E05','E06','E07','E10'].includes(id) && <Bars title={({E05:'Final coefficient norm',E06:'Hessian condition',E07:'Relative Hessian error',E10:'Accepted iterations'})[id]}
-      entries={cases.flatMap(c=>c.runs.map(r=>[label(c)+' · '+r.method+' · '+r.status,({E05:r.norm,E06:r.curvature.condition,E07:r.curvature.fd_relative,E10:r.final?.iteration})[id]]))}/>}
+      entries={cases.flatMap(c=>c.runs.map(r=>[label(c)+' · '+methodName(r.method)+' · '+r.status,({E05:r.norm,E06:r.curvature.condition,E07:r.curvature.fd_relative,E10:r.final?.iteration})[id]]))}/>}
     {cases.length>1 && <label>Inspect case<select value={index} onChange={e=>pick(+e.target.value)}>
       {cases.map((c,i)=><option key={i} value={i}>{label(c)}</option>)}</select></label>}
-    <Fields data={current}/>
+    <p>n = {current.n} · d = {current.d} · λ = {current.lam}
+      {current.runs.some(r=>r.method==='fd') && ' · FD relative step '+current.h}
+      {current.runs.some(r=>r.method==='gd') && ' · GD rate '+current.rate}</p>
+    {!['E01','E02'].includes(id)&&<Stationarity runs={current.runs}/>}
     {id==='E05' && ['loss','norm'].map(k=><Chart key={k} title={k==='loss'?'Separation · loss':'Separation · coefficient growth'}
       x="Accepted iterations" y={k==='loss'?'Penalized mean loss':'Coefficient L2 norm'}
-      series={current.runs.map(r=>({name:r.method,points:r.trajectory.map(t=>[t.iteration,t[k]])}))}/>)}
-    {current.runs.map(r=><details key={r.method}><summary>{r.method} · {r.status} · {fmt(r.final?.iteration)} steps · {fmt(r.timing?.seconds?.median)} s median</summary>
-      <Fields data={{failure:r.failure||'—',norm:r.norm,traced_step_bytes:r.traced_step_peak_bytes,...r.final}}/>
-      {r.timing&&<><h2>Successful total time (s)</h2><Fields data={{...r.timing,...r.timing.seconds}}/><h2>Time per accepted step (s)</h2><Fields data={r.timing.per_step||{}}/></>}
-      <h2>Evaluation counts</h2><Fields data={r.counts}/><Fields data={r.curvature}/>
+      series={current.runs.map(r=>({name:methodName(r.method),points:r.trajectory.map(t=>[t.iteration,t[k]])}))}/>)}
+    {current.runs.map(r=><details key={r.method}><summary>{methodName(r.method)} · {r.status} · {fmt(r.final?.iteration)} steps · {fmt(r.timing?.seconds?.median)} s median</summary>
+      <Fields data={{coefficient_norm:r.norm,traced_step_bytes:r.traced_step_peak_bytes,rank:r.curvature.rank,
+        successful_samples:r.timing.successes,failed_samples:r.timing.failures}}/>
+      {r.curvature.spectrum&&<Bars title="Final Hessian eigenvalues" entries={r.curvature.spectrum.map((v,i)=>['λ '+(i+1),v])}/>}
+      <h2>Evaluation counts</h2><Fields data={r.counts}/>
       {r.validation&&<><h2>Development validation</h2><Fields data={r.validation}/></>}</details>)}
   </>
 }
 
-export default function Research({states}){
-  const [id,pick]=useState('E01')
-  const {data,error}=useData(available(states[id])?'views/'+id:null)
-  return <><label>Investigation<select value={id} onChange={e=>pick(e.target.value)}>
-    {titles.map((t,i)=>{
-      const k='E'+String(i+1).padStart(2,'0')
-      return <option key={k} value={k}>{k} · {t} · {states[k]}</option>
-    })}</select></label>
-    {!data?<p role="status">{error || (available(states[id])?'Loading…':states[id])} · python -m scripts.research {id}</p>:
-      id==='E12'?<Evaluation data={data}/>:id==='E08'?<><Fields data={data.model}/><p>{data.selection}</p>
-        <Bars title="Development log loss" entries={data.search.map(c=>[c.name+' λ '+c.lam+' '+c.status,c.log_loss])}/></>:
-      ['E09','E11'].includes(id)?<ModelPaths data={data}/>:<Benchmark key={id} id={id} data={data}/>}
-    </>
+export default function Research({states,ids}){
+  const [id,pick]=useState(ids[0])
+  const request=useData(available(states[id])?'views/'+id:null)
+  const {data}=request
+  return <>
+    <label className="picker">Investigation<select value={id} onChange={e=>pick(e.target.value)}>
+      {ids.map(k=><option key={k} value={k}>{titles[Number(k.slice(1))-1]}</option>)}
+    </select></label>
+    {!data?<p role="status">{message(request,states[id])}</p>:
+      ['E09','E11'].includes(id)?<ModelPaths key={id} data={data} experiment={id}/>:<Benchmark key={id} id={id} data={data}/>}
+  </>
 }

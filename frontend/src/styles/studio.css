@@ -1,71 +1,103 @@
-* {box-sizing:border-box}
-body {margin:0;font:16px/1.5 'Archivo Variable',system-ui,sans-serif}
-.shell {--ink:#162d35;--soft:#526872;--paper:#fff;--line:#d7e2df;--bg:#f1f6f5;--accent:#006b61;
-  display:grid;grid-template-columns:17rem 1fr;min-height:100vh;color:var(--ink);background:var(--bg)}
-.dark {--ink:#edf7f5;--soft:#afc4c7;--bg:#101c23;--paper:#182931;--line:#35454b;--accent:#71dfce;color-scheme:dark}
-aside {background:#0f2832;color:#fff;padding:2rem 1rem}
-strong {display:block;font-size:1.7rem;font-weight:550;letter-spacing:-.04em;margin:0 1rem 3rem;color:#8be2d2}
-nav {display:grid;gap:.4rem;margin-bottom:2rem}
-button,input,select {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.6rem;padding:.65rem .9rem}
-button,summary,select {cursor:pointer}
-button:disabled {opacity:.6;cursor:default}
-nav button {background:transparent;text-align:left;border:none;color:#c6d6dc;font-size:.94rem}
-nav button:hover,nav button[aria-current] {background:#20505a;color:white}
-nav button[aria-current] {box-shadow:inset 3px 0 #72e2c8}
-a {color:var(--accent);text-underline-offset:.2rem}
-aside a {margin:1rem;color:#a8dbd7}
-main {width:min(100%,78rem);min-width:0;padding:2rem clamp(1rem,5vw,5rem);margin:auto auto 0;align-self:start;margin-block:0}
-header,article {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-header {font-size:.8rem;letter-spacing:.12em;color:var(--soft)}
-h1 {font-size:clamp(2rem,5vw,4rem);letter-spacing:-.055em;line-height:1.04;margin:3rem 0 .5rem;font-weight:550}
-h2 {font-size:1.2rem;letter-spacing:-.02em;margin:1.8rem 0 .8rem}
-h2:first-child {margin-top:0}
-p,dt {color:var(--soft)}
-section {padding:clamp(1rem,3vw,2.4rem);margin:2rem 0;border:1px solid var(--line);background:var(--paper);border-radius:1.2rem;overflow-wrap:anywhere}
-article,details {padding:1rem 0;border-bottom:1px solid var(--line)}
-dl,fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.8rem;border:0;padding:0;margin:1rem 0}
-dl>div {background:var(--bg);padding:1rem;border-radius:.65rem}
-dt {font-size:.8rem;text-transform:capitalize}
-dd {margin:.35rem 0 0;font-size:1.18rem;font-weight:550;font-variant-numeric:tabular-nums}
-label {display:block;font-size:.9rem}
-input,select {display:block;width:100%;margin:.35rem 0 1rem;accent-color:var(--accent)}
-form button {background:#006b61;color:white}
-pre {max-height:25rem;overflow:auto;font-size:.9rem}
-code,summary {color:var(--accent)}
-.matrix {display:grid;gap:2px;max-width:29rem}
-.matrix button {aspect-ratio:1;padding:0;border:0;border-radius:2px;min-width:0}
-.matrix button:focus-visible {opacity:1!important;outline:3px solid var(--ink)}
-.readiness {font-size:.85rem;font-weight:600;color:var(--accent)}
-figure {padding:1.1rem;border:1px solid var(--line);margin:1.4rem 0;border-radius:.9rem}
-figcaption {font-weight:600;margin-bottom:1rem}
-figure svg {display:block;width:100%;fill:currentColor;font:14px system-ui}
-figure small {color:var(--soft)}
-.bar {display:grid;grid-template-columns:minmax(6rem,28%) 1fr minmax(4rem,auto);gap:.8rem;align-items:center;font-size:.88rem;margin:.65rem 0}
-.track {background:var(--bg);border-radius:4px;overflow:hidden}
-.track div {height:.85rem;border-radius:3px}
-output {text-align:right;font-variant-numeric:tabular-nums}
-.legend {display:flex;gap:.75rem;flex-wrap:wrap;font-size:.84rem}
-.legend span {padding-left:.4rem}
-.confusion {display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.confusion div {background:var(--bg);padding:1rem}
-.confusion b {float:right}
-.confusion div:first-child,.confusion div:last-child {background:var(--accent);color:var(--paper)}
-.estimate {background:#124841;color:white;margin:1rem 0;padding:1.4rem;border-radius:1rem}
-.estimate h2 {font-size:2.4rem;margin:0}
-@media(min-width:851px){aside {position:sticky;top:0;height:100vh;overflow:auto}}
-@media(max-width:540px){
-  figure {padding:.65rem;margin-inline:-.6rem}
-  .bar {gap:.35rem;font-size:.78rem}
-  figure svg {font-size:16px}
-  nav button {font-size:.84rem}
-  section {padding:1rem}
+/* Curvance uses main's type, layout, controls, stage and color tokens. */
+.studio {min-height:100svh;display:flex;flex-direction:column}
+.studio nav {border-bottom:var(--b);z-index:5}
+.studio nav .mark {font-size:.96rem;letter-spacing:-.04em}
+.studio main {width:100%;max-width:1580px;align-self:center;padding-block:2.25rem;overflow-wrap:anywhere}
+.studio footer {color:var(--soft);margin-top:auto;border-top:var(--b);padding-block:1rem}
+.studio .split {margin-bottom:1.5rem;align-items:stretch}
+.studio .split>* {min-width:0}
+.studio a {color:var(--blue);text-underline-offset:.25em}
+.studio nav a {color:var(--soft)}
+.studio nav a:hover,.studio nav a[aria-current]{color:white}
+.studio .race-bar {padding-bottom:1.3rem}
+.studio .race-bar p {font-size:.87rem}
+.studio .race-bar dd {min-width:3.7em}
+.studio h2 {font-size:clamp(1.2rem,2vw,2rem)}
+.studio h2:not(:first-child){margin-top:1.8rem}
+.studio .tabs {justify-content:center;gap:0;margin-bottom:2rem}
+.tabs button {border-radius:0;border-color:var(--line);padding:.62rem 1.2rem;background:var(--surface);color:var(--soft)}
+.tabs button[aria-pressed=true] {color:var(--page);background:white}
+.tabs button[aria-pressed=true]:hover:not(:disabled){background:#ddd}
+.studio select {margin:.35rem .65rem 1rem;max-width:100%}
+.studio article {display:flex;justify-content:space-between;flex-wrap:wrap;gap:.65rem;padding:.8rem 0;border-bottom:var(--b)}
+.studio small,.studio dt,.studio figcaption small {color:var(--soft)}
+.studio details {border-top:var(--b);padding:1rem 0}
+.studio summary {cursor:pointer;font-weight:550}
+.studio details[open]>summary {margin-bottom:1rem}
+.studio [role=alert] {color:var(--red)}
+.studio [role=status]{margin-block:1.5rem;color:var(--soft)}
+.studio main dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:1.2rem;margin:1rem 0}
+.studio main dl>div {min-width:0}
+.studio dt:first-letter{text-transform:uppercase}
+.studio dd {font-stretch:118%;font-weight:550;font-size:1.4rem}
+.studio .panel dl {grid-template-columns:repeat(auto-fit,minmax(6.4rem,1fr))}
+.studio figure {border:var(--b);background:var(--surface);margin:0 0 1.25rem;padding:1.2rem;min-width:0;border-radius:4px}
+.studio .split>figure {margin:0}
+.studio .panel figure {padding:0;border:none;background:transparent;margin:0}
+.studio figcaption {margin-bottom:.9rem}
+.studio figure svg {display:block;width:100%;max-height:360px;fill:var(--soft);font-size:13px}
+.studio .bar {display:grid;grid-template-columns:minmax(6rem,30%) minmax(1rem,1fr) minmax(4.8rem,auto);align-items:center;gap:.7rem;font-size:.88rem;padding-block:.36rem}
+.studio .bar output {text-align:right;font-weight:550}
+.studio .bar .track {background:var(--line);height:.8rem}
+.studio .bar .track div {height:100%}
+.studio .legend span {padding-left:.55rem}
+.studio .legend {margin:.7rem 0 0;gap:.6rem 1.1rem}
+.studio .comparison {overflow:auto;max-height:29rem;max-width:100%;margin:1rem 0;border:var(--b)}
+.studio table {white-space:nowrap;border-collapse:separate;border-spacing:0}
+.studio caption {font-weight:600;text-align:left;white-space:normal;padding:.85rem 1rem}
+.studio th,.studio td {font-size:.86rem;padding:.7rem}
+.studio thead th {position:sticky;top:0;z-index:1}
+.studio th:first-child {position:sticky;left:0}
+.studio thead th:first-child {z-index:2}
+.studio .matrix {display:grid;gap:2px;width:min(100%,26rem);margin:1rem auto}
+.matrix button {aspect-ratio:1;padding:0;border:0;border-radius:0;min-width:0}
+.matrix button:focus-visible {opacity:1!important;outline:2px solid white}
+.studio .playback input {flex:1;min-width:6rem}
+.studio .playback output {min-width:8rem}
+.studio .confusion {display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:.7rem 0}
+.studio .confusion div {background:var(--cream);padding:1.1rem;font-size:1.1rem}
+.studio .confusion b {float:right}
+.studio .confusion div:first-child,.studio .confusion div:last-child {color:var(--blue)}
+.studio .confusion div:nth-child(2),.studio .confusion div:nth-child(3) {color:var(--red)}
+.studio .measurement {display:grid;align-items:center;grid-template-columns:1fr auto 6.2rem;gap:1rem;border-top:var(--b);padding:.65rem 0}
+.measurement small {display:block;font-size:.8rem}
+.measurement .missing {color:var(--soft);font-size:.83rem}
+.measurement input[type=checkbox]{accent-color:white;vertical-align:middle}
+.measurement input[type=number] {width:100%;grid-column:3;padding-left:.6rem}
+.studio .measurement+p {margin-top:.8rem}
+.studio .flower {max-width:405px}
+.studio .flower .value {font-size:12px;font-weight:650;pointer-events:none}
+.studio .flower .darkText {fill:var(--page)}
+.studio .flower .petal:focus-visible{outline:none}
+.studio .petal-info {font-size:.9rem;min-height:1.6rem}
+.studio .estimate {text-align:center;border-block:var(--b);padding:.65rem;margin-bottom:1rem}
+.studio .estimate p {margin:0;color:var(--soft);font-size:.95rem;max-width:none}
+.studio .sigmoid {max-width:480px;margin-inline:auto!important}
+.studio .sigmoid figcaption {margin-bottom:0}
+.studio .sigmoid svg {max-height:204px}
+.studio .note {color:var(--soft)}
+@media(max-width:800px){
+ .studio nav {gap:1.15rem}
+ .studio nav a {font-size:.87rem}
+ .studio main {padding-block:1.4rem}
+ .studio .tabs {display:grid;grid-template-columns:1fr 1fr;margin-bottom:1.4rem}
+ .tabs button {font-size:.84rem;padding:.6rem .25rem;height:100%}
+ .studio select {display:block;margin:.4rem 0 1rem;width:100%}
+ .studio .race-bar {gap:.6rem}
+ .studio .race-bar dl {justify-content:space-between}
+ .studio .race-bar p {max-width:none}
+ .studio figure {padding:.85rem}
+ .studio figure svg {font-size:16px}
+ .studio .bar {gap:.4rem;font-size:.78rem}
+ .studio .measurement {grid-template-columns:1fr auto 4.7rem;gap:.3rem;font-size:.88rem}
+ .studio .missing {font-size:.73rem}
+ .studio .flower text:not(.pct) {font-size:13px}
+ .studio .race-bar .row {gap:.4rem}
+ .studio .race-bar button {font-size:.8rem;padding:.45rem .72rem}
+ .studio .results dd {font-size:1.1rem}
+ .studio .stage {height:250px}
 }
-@media(max-width:850px){
-  .shell {display:block}
-  aside {padding:1rem}
-  strong {margin:0 0 1rem}
-  nav {display:flex;overflow:auto;margin-bottom:1rem}
-  nav button {white-space:nowrap}
-  main {padding-top:1rem}
-  h1 {margin-top:1.8rem}
+@media(max-width:500px){
+ .studio nav {padding-inline:.65rem;gap:.6rem;justify-content:space-between}
+ .studio nav a {font-size:.75rem;white-space:nowrap}
 }

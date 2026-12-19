@@ -2,7 +2,7 @@
 from math import hypot
 from fastapi import APIRouter, HTTPException
 from backend.model import FEATURES, LIMITS, CAN_BE_MISSING
-from backend.experiments.runner import IDS, read
+from backend.experiments.runner import IDS, read, CompatibilityError
 from backend.train import HASH, SCHEMA, load_data
 
 router = APIRouter(prefix="/api")
@@ -14,6 +14,8 @@ def artifact(key):
         return read(key)
     except FileNotFoundError:
         raise HTTPException(404, "Not run")
+    except CompatibilityError as exc:
+        raise HTTPException(409, str(exc)) from exc
     except (ValueError, KeyError, IndexError, TypeError, OSError, OverflowError, RecursionError):
         raise HTTPException(409, "Invalid artifact")
 
@@ -80,11 +82,7 @@ def configuration(key: str):
 
 @router.get("/evaluation")
 def evaluation():
-    model = training()["model"]
-    result = artifact("E12")["result"]
-    if model != result["model"]:
-        raise HTTPException(409, "E12 uses a different model from E08")
-    return result["metrics"]
+    return artifact("E12")["result"]["metrics"]
 
 
 @router.get("/views/{key}")
@@ -93,8 +91,6 @@ def view(key: str):
     data = detail(key)
     result = data["result"]
     if key=="E12":
-        if training()["model"] != result["model"]:
-            raise HTTPException(409, "E12 uses a different model from E08")
         return {k:v for k,v in result.items() if k not in
                 ("model","probabilities","labels","logits","bootstrap")}
     if key in ("EDA","E08","E09","E11"):
@@ -105,6 +101,7 @@ def view(key: str):
         for run in case["runs"]:
             item = {k:v for k,v in run.items() if k not in
                     ("beta","samples","curvature","checkpoints","trace")}
+            item["initial_loss"] = run["trace"][0]["loss"] if run["trace"] else None
             if key in ("E01","E02"):
                 item.update(trace=run["trace"], checkpoints=run.get("checkpoints",[]))
             elif key=="E05":
@@ -115,7 +112,7 @@ def view(key: str):
                          norm=hypot(*t["beta"]))
                     for i,t in enumerate(rows) if i%stride==0 or i==len(rows)-1]
             item["curvature"] = {k:v for k,v in run.get("curvature",{}).items()
-                                 if k not in ("matrix","spectrum")}
+                                 if k != "matrix"}
             compact["runs"].append(item)
         cases.append(compact)
     return dict(cases=cases, scaling=data.get("scaling",[]))

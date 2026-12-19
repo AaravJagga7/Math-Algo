@@ -1,58 +1,88 @@
 import {useState} from 'react'
-import {Fields, Bars, fmt} from '../components/Results.jsx'
-import {useData} from '../services/api.js'
+import {Fields,Bars,Comparison,fmt} from '../components/Results.jsx'
+import Valley from '../components/ReferenceValley.jsx'
+import {useData,available,message} from '../services/api.js'
 import Predict from './Prediction.jsx'
-import Optimization,{Curvature} from './Optimization.jsx'
+import Optimization,{Curvature,Stationarity} from './Optimization.jsx'
 import Data from './Data.jsx'
 import Evaluation from './Evaluation.jsx'
-import Research,{ModelPaths} from './Research.jsx'
+import Research from './Research.jsx'
 
-const available = state => ['Available','Contains failures'].includes(state)
-
-function Configuration({id}) {
-  const [open,setOpen] = useState(false)
-  const {data,error} = useData(open?'configuration/'+id:null)
-  return <details onToggle={e=>setOpen(e.target.open)}>
-    <summary>{id} · Saved configuration</summary>
-    {error || (data ? <><Fields data={data}/><pre>{JSON.stringify(data,null,2)}</pre></> : 'Loading…')}
-  </details>
+function Tabs({names,children}){
+  const [active,pick]=useState(names[0])
+  return <>
+    <div className="row tabs" role="group" aria-label="Views">
+      {names.map(name=><button key={name} aria-pressed={active===name} onClick={()=>pick(name)}>{name}</button>)}
+    </div>
+    <div key={active}>{children(active)}</div>
+  </>
 }
 
-function Regularization({state}){
-  const {data,error}=useData(available(state)?'views/E09':null)
-  return <><h2>Regularization · M1</h2>{data?<ModelPaths data={data}/>:<p>E09 · {error || (available(state)?'Loading…':state)}</p>}</>
+function Overview({health,states,m,status}){
+  const benchmark=useData(available(states.E01)?'views/E01':null)
+  const held=useData(available(states.E12)?'evaluation':null)
+  const items=[
+    ['Records',health.rows],['Original inputs',health.schema.length],
+    ['Fitted parameters',m?.model.beta.length??'Unavailable'],
+    ['Holdout accuracy',held.data?(100*held.data.accuracy).toFixed(1)+'%':'Unavailable']
+  ]
+  return <>
+    <Valley/>
+    <dl className="results">{items.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <main>
+      <div className="split"><div>
+        <h2>Dataset</h2>
+        <p>The Pima Indians Diabetes dataset covers women of Pima heritage aged 21 and older. Results may not generalize to other populations.</p>
+        <a href="#dataset">Explore measurements →</a>
+      </div><div>
+        <h2>Fitted model</h2>
+        {m?<p>{m.model.name} · Damped Newton · {m.fit.final.iteration} accepted steps · final objective {fmt(m.fit.final.loss)}</p>:<p>{status}</p>}
+        {held.data?<Fields data={{'ROC-AUC':held.data.auc,'Log loss':held.data.log_loss,'F1':held.data.f1}}/>:<p>Reserved evaluation · {message(held,states.E12)}</p>}
+      </div></div>
+      <h2>Recorded comparison</h2>
+      {benchmark.data?<Stationarity runs={benchmark.data.cases[0].runs}/>:<p>{message(benchmark,states.E01)}</p>}
+      <p><a href="#optimization">Inspect optimizer trajectories →</a></p>
+    </main>
+  </>
 }
 
-export default function Dashboard({health,states,page}) {
-  const selected = useData(page<=5 && page!==1 && available(states.E08)?'training':null)
-  const evaluation = useData([0,5].includes(page) && available(states.E08) && available(states.E12)?'views/E12':null)
-  const m = selected.data
-  const status = selected.error || (available(states.E08)?'Loading…':states.E08)
-  const held=evaluation.data
-  const pending=<p role="status">Holdout · {evaluation.error || (!available(states.E12)?states.E12:!available(states.E08)?'E08 required':'Loading…')}</p>
-  switch(page) {
-    case 0: return <><h2>Pima Indians Diabetes</h2>
-      <Fields data={{records:health.rows,predictors:health.schema.length,target:health.target,selection:states.E08}}/>
-      {m?<><h2>Selected model · {m.model.name}</h2><Fields data={{optimizer:m.fit.method,iterations:m.fit.final.iteration,lambda:m.model.lam,threshold:m.model.threshold,imputation:m.model.impute}}/>
-        <p>{m.model.features.join(' · ')}</p><Configuration id="E08"/></>:<p>Training · {status} · Generate E08 to enable predictions.</p>}
-      <h2>Locked evaluation</h2>{held?<><Bars title="Holdout scores · fraction" entries={['accuracy','balanced_accuracy','auc','f1'].map(k=>[k,held.metrics[k]])}/>
-        <Fields data={{log_loss:held.metrics.log_loss,brier:held.metrics.brier}}/></>:pending}
-      <h2>Source fingerprint · SHA-256</h2><code>{health.hash}</code></>
-    case 1: return <Data schema={health.schema} state={states.EDA}/>
-    case 2: return <Predict schema={health.schema} available={!!m} status={status}/>
-    case 3: return <Optimization states={states} status={status} fit={m?.fit} features={m?.model.features} landscape={m?.landscape}/>
-    case 4: return m?<Curvature fit={m.fit} diagnostics={m.curvature} features={m.model.features}/>:status
-    case 5: return <>{m?<><h2>Selected · {m.model.name}</h2><Fields data={m.model}/>
-      <Bars title="Selected coefficients" entries={m.model.features.map((n,i)=>[n,m.model.beta[i+1]])}/>
-      <h2>Development · five-fold validation</h2><p>{m.selection||'Pooled log loss · near-tie margin 0.0001'}</p>
-      <Bars title="Lowest valid log loss per representation" entries={[...new Set(m.search.map(c=>c.name))].map(n=>[n,m.search.filter(c=>c.name===n&&c.status==='converged').sort((a,b)=>a.log_loss-b.log_loss)[0]?.log_loss])}/>
-      {m.search.map(c=><details key={c.name+c.lam}><summary>{c.name} · λ {c.lam} · {c.status} · loss {fmt(c.log_loss)}</summary><p>{c.features?.join(' · ')}</p><Fields data={c}/></details>)}</>:status}
-      <Regularization state={states.E09}/>{held?<Evaluation data={held}/>:pending}</>
-    case 6: return <Research states={states}/>
-    default: return <><h2>Reproduce locally</h2><code>python -m scripts.research all --resume</code>
-      <p>Review model choices before running. The suite locks E08 before evaluating E12. Archive incompatible runs explicitly.</p><code>{health.hash}</code>
-      {Object.entries(states).map(([k,v])=><div key={k}><article><code>python -m scripts.research {k}</code>
-      {available(v)?<a download={k+'.json'} href={'/api/artifacts/'+k}>Download {k}</a>:v}</article>
-      {available(v) && k!=='EDA' && <Configuration id={k}/>}</div>)}</>
-  }
+function Selection({m,status}){
+  if(!m) return <p role="status">{status}</p>
+  return <>
+    <h2>Development comparison</h2>
+    <p>Five-fold validation · lowest pooled log loss. Within 0.0001, prefer fewer terms, then earlier family and lower loss.</p>
+    <div className="split">
+      <Bars title="Best valid log loss by family" entries={[...new Set(m.search.map(c=>c.name))].map(n=>[n,m.search.filter(c=>c.name===n&&c.status==='converged').sort((a,b)=>a.log_loss-b.log_loss)[0]?.log_loss])}/>
+      <Bars signed title={m.model.name+' · coefficients per '+(m.model.name==='M0'?'original unit':'training standard deviation')} entries={m.model.features.map((n,i)=>[n,m.model.beta[i+1]])}/>
+    </div>
+    <Comparison title="Training folds only · parameter counts include the intercept" headers={['Family','λ','Parameters','Log loss','ROC-AUC','Accuracy','Median κ₂(H)','Status']}
+      rows={m.search.map(c=>[c.name+(c.name===m.model.name&&c.lam===m.model.lam?' · selected':''),c.lam,c.parameters,c.log_loss,c.auc,c.accuracy,c.median_condition,c.status])}/>
+    <details><summary>Feature definitions</summary>{m.search.filter(c=>c.lam===.01).map(c=><p key={c.name}>{c.name} · {c.features.join(' · ')}</p>)}</details>
+  </>
+}
+
+function Reserved({state,calibration}){
+  const request=useData(available(state)?'views/E12':null)
+  return request.data?<Evaluation data={request.data} calibrationOnly={calibration}/>:<p role="status">{message(request,state)}</p>
+}
+
+export default function Dashboard({health,states,page}){
+  const selected=useData(available(states.E08)?'training':null)
+  const m=selected.data,status=message(selected,states.E08)
+  if(page==='Overview') return <Overview {...{health,states,m,status}}/>
+  return <main>
+    {page==='Prediction'&&<Predict schema={health.schema} available={!!m} status={status} model={m?.model}/>}
+    {page==='Dataset'&&<Tabs names={['Exploration','Feature engineering']}>{tab=>tab==='Exploration'?
+      <Data schema={health.schema} state={states.EDA}/>:<Selection {...{m,status}}/>}</Tabs>}
+    {page==='Optimization'&&<Tabs names={['Convergence','Curvature','Computational complexity','Numerical stability']}>{tab=>{
+      if(tab==='Convergence') return <Optimization states={states} status={status} fit={m?.fit} features={m?.model.features}/>
+      if(tab==='Curvature') return m?<Curvature fit={m.fit} features={m.model.features} diagnostics={m.curvature} landscape={m.landscape}/>:<p>{status}</p>
+      return <Research states={states} ids={tab==='Computational complexity'?['E03','E04']:['E05','E06','E07','E09','E10']}/>
+    }}</Tabs>}
+    {page==='Model Evaluation'&&<Tabs names={['Predictive performance','Model selection','Calibration','Robustness']}>{tab=>{
+      if(tab==='Model selection') return <Selection {...{m,status}}/>
+      if(tab==='Robustness') return <Research states={states} ids={['E11','E09']}/>
+      return <Reserved state={states.E12} calibration={tab==='Calibration'}/>
+    }}</Tabs>}
+  </main>
 }

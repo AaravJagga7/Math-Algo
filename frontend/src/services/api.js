@@ -17,3 +17,13 @@ export function useData(path) {
   },[path])
   return state.path===path ? state : {}
 }
+
+export const available=state=>['Available','Contains failures'].includes(state)
+export function message(request,state){
+  const reason=request.error || state || ''
+  if(request.error && !/stale|incompatible|invalid artifact|not run/i.test(reason)) return 'Unable to load results. Please retry.'
+  if(/stale/i.test(reason)) return 'These results are out of date.'
+  if(/incompatible/i.test(reason)) return 'These results are incompatible with the current model or software.'
+  if(/invalid artifact/i.test(reason)) return 'Saved results could not be validated.'
+  return available(reason)?'Loading…':'No validated results are available yet.'
+}

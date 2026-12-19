@@ -25,6 +25,51 @@ ROOT = Path(__file__).resolve().parents[2] / "artifacts"
 IDS = [f"E{i:02}" for i in range(1, 13)]
 METHODS = ["newton", "gd", "fd"]
 SEED = 42
+VERSION = 3
+TIMED = set(IDS) - {"E08","E09","E11","E12"}
+OBJECTIVE = "mean NLL + lambda/2 squared slopes"
+
+
+class CompatibilityError(ValueError):
+    """An intact result that cannot be used by this version of the application."""
+
+
+def environment():
+    config = io.StringIO()
+    with redirect_stdout(config):
+        np.show_config()
+    return dict(python=platform.python_version(), numpy=np.__version__,
+                machine=platform.platform(), cpu=platform.processor(), blas=config.getvalue(),
+                threads={k: os.getenv(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                                                   "MKL_NUM_THREADS", "BLIS_NUM_THREADS",
+                                                   "VECLIB_MAXIMUM_THREADS")})
+
+
+def check_resume(data, repeats):
+    if data["id"] not in TIMED:
+        return
+    expected = dict(environment(), repetitions=repeats)
+    changes = []
+    for key, current in expected.items():
+        saved = data.get(key)
+        if saved != current:
+            changes.append("BLAS configuration" if key=="blas" else f"{key} ({saved!r} → {current!r})")
+    if changes:
+        raise CompatibilityError(f"{data['id']} timing configuration changed: " + ", ".join(changes))
+
+
+def check_compatibility(data):
+    if data.get("version") != VERSION:
+        raise CompatibilityError("Incompatible artifact schema")
+    if data.get("hash") != HASH:
+        raise CompatibilityError("Stale artifact · dataset changed")
+    if data.get("code") != fingerprint():
+        raise CompatibilityError("Stale artifact · implementation changed")
+    expected = dict(seed=SEED, objective=OBJECTIVE, tolerance=1e-6, cap=10000,
+                    gradient_norm="infinity", armijo=1e-4, shrink=.5)
+    changed = [key for key,value in expected.items() if data.get(key)!=value]
+    if changed:
+        raise CompatibilityError("Incompatible configuration · "+", ".join(changed))
 
 
 def synthetic(n, d, mode="ordinary", rho=0.):
@@ -223,12 +268,11 @@ def read(key):
     if path.is_symlink() or path.stat().st_size > 128*1024**2:
         raise ValueError("invalid artifact file")
     data = json.loads(path.read_text(encoding="utf8"))
-    if not isinstance(data, dict) or data.get("id") != key or data.get("hash") != HASH or not data.get("result"):
+    if not isinstance(data, dict) or data.get("id") != key or not data.get("result"):
         raise ValueError("artifact mismatch")
     json.dumps(data, allow_nan=False)
+    check_compatibility(data)
     result = data["result"]
-    if data.get("version", 1) not in (1,2):
-        raise ValueError("unsupported artifact version")
     if key in ("E08", "E12"):
         model = result["model"]
         names = [NAMES[i] for i in SETS[model["name"]]]
@@ -249,7 +293,13 @@ def read(key):
             validate_selection(result, d+1)
         elif not isinstance(result["metrics"], dict) or not result["metrics"]:
             raise ValueError("missing evaluation")
-        elif data.get("version")==2:
+        else:
+            try:
+                locked = read("E08")["result"]["model"]
+            except (FileNotFoundError, ValueError, KeyError, TypeError, IndexError) as exc:
+                raise CompatibilityError("Incompatible E12 · current E08 required") from exc
+            if locked != model:
+                raise CompatibilityError("Incompatible E12 · model differs from E08")
             labels, logits = np.asarray(result["labels"]), np.asarray(result["logits"])
             if (labels.ndim!=1 or labels.shape!=logits.shape or not np.isin(labels,[0,1]).all()
                     or np.shape(result["probabilities"])!=labels.shape
@@ -265,18 +315,42 @@ def read(key):
     else:
         if not isinstance(result, list) or any(not isinstance(c, dict) for c in result):
             raise ValueError("invalid cases")
+        if key in ("E03","E04"):
+            for case in result:
+                for run in case["runs"]:
+                    if len(run["samples"])!=data["repetitions"] or timing.summarize(run["samples"])!=run["timing"]:
+                        raise ValueError("inconsistent sample statistics")
+            expected = timing.scaling(result, "d" if key=="E03" else "n")
+            if not timing.matches(data.get("scaling"), expected):
+                raise ValueError("inconsistent scaling fit")
+        if key=="E09" and sorted(case["cv"]["lam"] for case in result)!=sorted(GRID):
+            raise ValueError("missing or repeated regularization strength")
+        if key=="E11":
+            expected = [("M1","recorded"),("M1","mean"),("M1","median")]
+            expected.extend((name,"median") for name in ABLATIONS)
+            variants = [(case["cv"]["name"],case["cv"]["impute"]) for case in result]
+            if sorted(variants)!=sorted(expected):
+                raise ValueError("missing or repeated ablation variant")
         for case in result:
             if key in ("E09", "E11"):
-                if "preprocessing" in case:
-                    prep = case["preprocessing"]
-                    names = [NAMES[j] for j in indices(prep["name"])]
-                    if (names != prep["features"] or prep["features"] != case["cv"]["features"]
-                            or len(case["fit"]["beta"]) != len(names)+1
-                            or len(prep["mean"]) != len(names) or len(prep["scale"]) != len(names)
-                            or min(prep["scale"]) <= 0):
-                        raise ValueError("inconsistent experiment terms")
+                if "preprocessing" not in case:
+                    raise ValueError("missing fitted feature definition")
+                if key=="E09" and (case["cv"]["name"]!="M1" or case["cv"]["impute"]!="median"):
+                    raise ValueError("regularization requires M1")
+                if key=="E11" and case["cv"]["lam"]!=.01:
+                    raise ValueError("ablation requires fixed penalty")
+                prep = case["preprocessing"]
+                names = [NAMES[j] for j in indices(prep["name"])]
+                if (prep["name"]!=case["cv"]["name"] or prep["impute"]!=case["cv"]["impute"]
+                        or names != prep["features"] or prep["features"] != case["cv"]["features"]
+                        or len(case["fit"]["beta"]) != len(names)+1
+                        or len(prep["mean"]) != len(names) or len(prep["scale"]) != len(names)
+                        or min(prep["scale"]) <= 0):
+                    raise ValueError("inconsistent experiment terms")
                 if not case["cv"]["status"] or not case["fit"]["status"]:
                     raise ValueError("missing fit")
+                if case["fit"]["status"]=="converged" and prep["beta"]!=case["fit"]["beta"]:
+                    raise ValueError("coefficients differ from fitted preprocessing record")
             elif not case["runs"]:
                 raise ValueError("missing trace")
             else:
@@ -291,7 +365,7 @@ def fingerprint():
     for folder in ("backend","scripts"):
         for path in sorted((base/folder).rglob("*.py")):
             digest.update(path.relative_to(base).as_posix().encode())
-            digest.update(path.read_bytes())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return digest.hexdigest()
 
 
@@ -300,20 +374,15 @@ def generate(key, repeats=10):
         raise ValueError("unknown experiment")
     if (ROOT / (key+".json")).exists():
         raise FileExistsError("Archive existing run before regenerating")
-    config = io.StringIO()
-    with redirect_stdout(config):
-        np.show_config()
     simulated = key in ("E03", "E04", "E05", "E06")
-    timed = key not in ("E08", "E09", "E11", "E12", "EDA")
+    timed = key in TIMED
     data = dict(id=key, hash=HASH, seed=SEED, source="Gaussian" if simulated else "Pima",
-                schema=None if simulated else SCHEMA, version=2, code=fingerprint(),
+                schema=None if simulated else SCHEMA, version=VERSION, code=fingerprint(),
                 created=datetime.now(timezone.utc).isoformat(),
                 split=None if simulated else "file order stratified every fifth",
-                objective="mean NLL + lambda/2 squared slopes", repetitions=repeats if timed else None,
+                objective=OBJECTIVE, repetitions=repeats if timed else None,
                 armijo=1e-4, shrink=.5, gradient_norm="infinity",
-                tolerance=1e-6, cap=10000, python=platform.python_version(), numpy=np.__version__,
-                machine=platform.platform(), cpu=platform.processor(), blas=config.getvalue(),
-                threads={k: os.getenv(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")},
+                tolerance=1e-6, cap=10000, **environment(),
                 result=run(key, repeats))
     if key in ("E03","E04"):
         data["scaling"] = timing.scaling(data["result"], "d" if key=="E03" else "n")

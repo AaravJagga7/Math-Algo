@@ -11,6 +11,11 @@ def execute(key, repeats=10, resume=False, archive=False):
     if key not in ORDER+["all"] or (resume and archive) or not 1 <= repeats <= 100:
         raise ValueError("invalid suite configuration")
     jobs = ORDER if key == "all" else [key]
+    # Validate the entire resume set before generating any new files.
+    if resume:
+        for name in jobs:
+            if (runner.ROOT / (name+".json")).exists():
+                runner.check_resume(runner.read(name), repeats)
     folder = runner.ROOT / "archive" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     if archive:
         targets = list(jobs)
@@ -26,12 +31,6 @@ def execute(key, repeats=10, resume=False, archive=False):
         if path.exists():
             if not resume:
                 raise FileExistsError(f"{name} exists. Choose --resume or --archive")
-            previous = runner.read(name)
-            if (previous.get("code") != runner.fingerprint() or previous.get("seed") != runner.SEED
-                    or previous.get("repetitions") not in (None,repeats)):
-                raise ValueError(f"{name} configuration changed. Review and archive before restarting.")
-            if name=="E12" and previous["result"]["model"] != runner.read("E08")["result"]["model"]:
-                raise ValueError("E12 does not match E08")
             print("Verified", name)
             continue
         print("Generating", name, flush=True)

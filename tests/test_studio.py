@@ -20,14 +20,17 @@ def test_empty_and_loaded(tmp_path, monkeypatch):
     obj = research.Objective(research.design(R, m), y, m["lam"])
     result.update(curvature=research.curvature(obj, m["beta"]),
                   landscape=research.slice_loss(obj, m["beta"]))
-    path.write_text(json.dumps(dict(hash=research.HASH, id="E08", result=result)))
+    metadata = dict(hash=research.HASH, id="E08", version=research.VERSION,
+                    code=research.fingerprint(), seed=research.SEED, objective=research.OBJECTIVE,
+                    tolerance=1e-6, cap=10000, gradient_norm="infinity", armijo=1e-4, shrink=.5)
+    path.write_text(json.dumps(dict(metadata, result=result)))
     assert client.get("/api/training").status_code == 200
     assert client.post("/api/sensitivity", json=PATIENT).json()["imputed"]["insulin"] == "missing"
     assert client.post("/api/studio/predict", json=dict(PATIENT, age=True)).status_code == 422
     assert client.post("/api/studio/predict", content=json.dumps(dict(PATIENT, age=float("inf"))),
                        headers={"content-type":"application/json"}).status_code == 422
     result["curvature"]["matrix"] = [[1]]
-    path.write_text(json.dumps(dict(hash=research.HASH, id="E08", result=result)))
+    path.write_text(json.dumps(dict(metadata, result=result)))
     assert client.get("/api/training").status_code == 409
 
 

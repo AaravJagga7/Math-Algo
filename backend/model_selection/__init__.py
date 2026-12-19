@@ -16,14 +16,21 @@ def candidate(R, y, folds, name, lam, impute="median"):
     features = [NAMES[i] for i in indices(name)]
     info = dict(name=name, lam=lam, size=len(features), parameters=len(features)+1,
                 features=features, impute=impute)
+    conditions = []
     for fold in range(5):
         train = folds != fold
         m = prepare(R[train], name, impute)
-        r = solve(Objective(design(R[train], m), y[train], lam), "damped", trace=False)
+        objective = Objective(design(R[train], m), y[train], lam)
+        r = solve(objective, "damped", trace=False)
         if r["status"] != "converged":
             return dict(info, status=r["status"], fold=fold)
+        H = objective.hess(np.asarray(r["beta"]))
+        condition = np.linalg.cond(H) if np.linalg.matrix_rank(H)==len(H) else np.inf
+        conditions.append(float(condition) if np.isfinite(condition) else None)
         z[~train] = design(R[~train], m) @ r["beta"]
-    return dict(info, status="converged", **metrics(y, z))
+    return dict(info, status="converged", fold_conditions=conditions,
+                median_condition=float(np.median(conditions)) if None not in conditions else None,
+                **metrics(y, z))
 
 
 def select(R, y):
