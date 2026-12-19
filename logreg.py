@@ -8,77 +8,45 @@ from fractions import Fraction
 import numpy as np
 
 
-def sigmoid(z):
-    return np.exp(-np.logaddexp(0.0, -z))          # no overflow for any z
+from backend.engine import Objective, sigmoid, solve
 
 
 def loss(b, X, y, lam=0.0):
-    s = 2 * y - 1                                   # labels as -1/+1
-    return np.logaddexp(0.0, -s * (X @ b)).sum() + 0.5 * lam * (b @ b)
+    return Objective(X, y, lam, legacy=True).loss(b)
 
 
 def grad(b, X, y, lam=0.0):
-    s = 2 * y - 1
-    r = sigmoid(-s * (X @ b))                       # r_i = |p_i - y_i|, accurate when tiny
-    return -X.T @ (s * r) + lam * b
+    return Objective(X, y, lam, legacy=True).grad(b)
 
 
 def hess(b, X, lam=0.0):
-    z = X @ b
-    w = sigmoid(z) * sigmoid(-z)
-    return X.T @ (w[:, None] * X) + lam * np.eye(X.shape[1])
+    return Objective(X, np.zeros(len(X)), lam, legacy=True).hess(b)
 
 
 def fd_hess(b, X, y, lam=0.0, h=1e-5):
-    """Central differences of the gradient: 2d gradient evaluations."""
-    H = np.empty((len(b), len(b)))
-    for j in range(len(b)):
-        e = np.zeros(len(b)); e[j] = h
-        H[:, j] = (grad(b + e, X, y, lam) - grad(b - e, X, y, lam)) / (2 * h)
-    return (H + H.T) / 2
+    return Objective(X, y, lam, legacy=True).fd(b, h)[0]
 
 
 def wls_step(b, X, y, lam=0.0):
-    """The margin-request form of IRLS: regress the requests s_i/(1-r_i) on X
-    with weights r_i(1-r_i). Solved by least squares; H is never formed."""
-    s = 2 * y - 1
-    m = s * (X @ b)
-    r, q = sigmoid(-m), sigmoid(m)                  # q = 1-r
-    A, t = np.sqrt(r * q)[:, None] * X, s * np.sqrt(r / q)
-    if lam > 0:
-        A = np.vstack([A, np.sqrt(lam) * np.eye(len(b))])
-        t = np.r_[t, -np.sqrt(lam) * b]
-    return np.linalg.lstsq(A, t, rcond=None)[0]
+    return Objective(X, y, lam, legacy=True).irls(b)
 
 
-def newton(X, y, lam=0.0, rtol=1e-6, max_iter=100, kind="exact", path=False):
-    """kind: 'exact' | 'irls' | 'fd'. Stops when |g| <= rtol*|g(0)|."""
-    b = np.zeros(X.shape[1]); g = grad(b, X, y, lam); stop = rtol * np.linalg.norm(g)
-    P = [b]; k = 0
-    while np.linalg.norm(g) > stop and k < max_iter:
-        if kind == "irls":
-            step = wls_step(b, X, y, lam)
-        else:
-            H = hess(b, X, lam) if kind == "exact" else fd_hess(b, X, y, lam)
-            step = -np.linalg.solve(H, g)
-        t, f, slope = 1.0, loss(b, X, y, lam), g @ step
-        while loss(b + t * step, X, y, lam) > f + 1e-4 * t * slope + 1e-12 * abs(f) and t > 1e-10:
-            t /= 2                                  # backtracking safeguard
-        b = b + t * step; g = grad(b, X, y, lam); k += 1
-        if path: P.append(b)
-    return (b, k, np.array(P)) if path else (b, k)
+def _legacy(X, y, lam, method, rtol, cap, path, rate=1.):
+    r = solve(Objective(X, y, lam, legacy=True), method, tol=rtol,
+              cap=cap, trace=path, relative=True, rate=rate, damp=method != 'gd')
+    if r["status"] not in ("converged", "iteration_limit"):
+        raise np.linalg.LinAlgError(r["status"])
+    result = np.array(r["beta"]), r["final"]["iteration"]
+    return (*result, np.array([row["beta"] for row in r["trace"]])) if path else result
 
 
-def gradient_descent(X, y, lam=0.0, rtol=1e-6, max_iter=10**6, path=False):
-    """Fixed step 1/L with L = lambda_max(X'X)/4 + lam."""
+def newton(X, y, lam=0., rtol=1e-6, max_iter=100, kind="exact", path=False):
+    return _legacy(X, y, lam, "damped" if kind == "exact" else kind, rtol, max_iter, path)
+
+
+def gradient_descent(X, y, lam=0., rtol=1e-6, max_iter=10**6, path=False):
     eta = 1 / (np.linalg.eigvalsh(X.T @ X)[-1] / 4 + lam)
-    b = np.zeros(X.shape[1]); g = grad(b, X, y, lam); stop = rtol * np.linalg.norm(g)
-    P = [b]; k = 0
-    while np.linalg.norm(g) > stop and k < max_iter:
-        b = b - eta * g; g = grad(b, X, y, lam); k += 1
-        if path: P.append(b)
-    return (b, k, np.array(P)) if path else (b, k)
-
+    return _legacy(X, y, lam, "gd", rtol, max_iter, path, eta)
 
 def certify(X, y, max_iter=60):
     """Run Newton until it PROVES one of two mutually exclusive facts:

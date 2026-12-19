@@ -3,15 +3,11 @@
 Minimises  sum log(1+exp(x_i'b)) - y_i x_i'b  +  lam/2 * |b without intercept|^2.
 """
 import json
-import warnings
 from pathlib import Path
 
 import numpy as np
 
-from logreg import sigmoid
-
-# NumPy 2.0 on macOS raises false matmul warnings; fit() asserts finiteness instead.
-warnings.filterwarnings("ignore", message=".*encountered in matmul")
+from backend.engine import Objective, sigmoid, solve
 
 FEATURES = ["pregnancies", "glucose", "blood_pressure", "skin_thickness",
             "insulin", "bmi", "pedigree", "age"]
@@ -26,33 +22,11 @@ MODEL_PATH = Path(__file__).with_name("model.json")
 
 def fit_newton(X, y, lam, tol=1e-10, max_iter=50):
     """Returns (coefficients, Newton steps). The intercept, column 0, is not penalised."""
-    pen = np.full(X.shape[1], float(lam))
-    pen[0] = 0.0
-    b = np.zeros(X.shape[1])
-
-    def loss(b):
-        z = X @ b
-        return (np.logaddexp(0.0, z) - y * z).sum() + 0.5 * pen @ b**2
-
-    def grad(b):
-        return X.T @ (sigmoid(X @ b) - y) + pen * b
-
-    g = grad(b)
-    stop = tol * np.linalg.norm(g)
-    for k in range(max_iter + 1):
-        if np.linalg.norm(g) <= stop:
-            return b, k
-        z = X @ b
-        H = X.T @ ((sigmoid(z) * sigmoid(-z))[:, None] * X) + np.diag(pen)
-        step = -np.linalg.solve(H, g)
-        t, f = 1.0, loss(b)
-        while loss(b + t * step) > f + 1e-4 * t * (g @ step) + 1e-12 * abs(f) and t > 1e-10:
-            t /= 2
-        b = b + t * step
-        g = grad(b)
-        assert np.isfinite(b).all() and np.isfinite(g).all()
-    raise RuntimeError("Newton's method did not converge")
-
+    result = solve(Objective(X, y, lam / len(y)), "damped", tol=tol,
+                   cap=max_iter, relative=True, trace=False)
+    if result["status"] != "converged":
+        raise RuntimeError(result["status"])
+    return np.array(result["beta"]), result["final"]["iteration"]
 
 class DiabetesModel:
     """Preprocessing and coefficients together. Everything is learned from the rows given to fit()."""

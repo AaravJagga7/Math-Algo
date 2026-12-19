@@ -1,0 +1,45 @@
+* {box-sizing:border-box}
+body {margin:0;font:16px/1.5 'Archivo Variable',system-ui,sans-serif}
+.shell {--ink:#162d35;--soft:#526872;--paper:#fff;--line:#d7e2df;--bg:#f1f6f5;--accent:#006b61;
+  display:grid;grid-template-columns:17rem 1fr;min-height:100vh;color:var(--ink);background:var(--bg)}
+.dark {--ink:#edf7f5;--soft:#afc4c7;--bg:#101c23;--paper:#182931;--line:#35454b;--accent:#71dfce;color-scheme:dark}
+aside {background:#0f2832;color:#fff;padding:2rem 1rem}
+strong {display:block;font-size:1.7rem;font-weight:550;letter-spacing:-.04em;margin:0 1rem 3rem;color:#8be2d2}
+nav {display:grid;gap:.4rem;margin-bottom:2rem}
+button,input,select {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.6rem;padding:.65rem .9rem}
+button,summary,select {cursor:pointer}
+button:disabled {opacity:.6;cursor:default}
+nav button {background:transparent;text-align:left;border:none;color:#c6d6dc;font-size:.94rem}
+nav button:hover,nav button[aria-current] {background:#20505a;color:white}
+nav button[aria-current] {box-shadow:inset 3px 0 #72e2c8}
+a {color:var(--accent);text-underline-offset:.2rem}
+aside a {margin:1rem;color:#a8dbd7}
+main {width:min(100%,78rem);min-width:0;padding:2rem clamp(1rem,5vw,5rem);margin:auto auto 0;align-self:start;margin-block:0}
+header,article {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header {font-size:.8rem;letter-spacing:.12em;color:var(--soft)}
+h1 {font-size:clamp(2rem,5vw,4rem);letter-spacing:-.055em;line-height:1.04;margin:3rem 0 .5rem;font-weight:550}
+h2 {font-size:1.2rem;letter-spacing:-.02em;margin:1.8rem 0 .8rem}
+h2:first-child {margin-top:0}
+p,dt {color:var(--soft)}
+section {padding:clamp(1rem,3vw,2.4rem);margin:2rem 0;border:1px solid var(--line);background:var(--paper);border-radius:1.2rem;overflow-wrap:anywhere}
+article,details {padding:1rem 0;border-bottom:1px solid var(--line)}
+dl,fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.8rem;border:0;padding:0;margin:1rem 0}
+dl>div {background:var(--bg);padding:1rem;border-radius:.65rem}
+dt {font-size:.8rem;text-transform:capitalize}
+dd {margin:.35rem 0 0;font-size:1.18rem;font-weight:550;font-variant-numeric:tabular-nums}
+label {display:block;font-size:.9rem}
+input,select {display:block;width:100%;margin:.35rem 0 1rem;accent-color:var(--accent)}
+form button {background:#006b61;color:white}
+pre {max-height:25rem;overflow:auto;font-size:.9rem}
+code,summary {color:var(--accent)}
+.matrix {display:grid;gap:2px;max-width:29rem}
+.matrix span {aspect-ratio:1}
+@media(max-width:850px){
+  .shell {display:block}
+  aside {padding:1rem}
+  strong {margin:0 0 1rem}
+  nav {display:flex;overflow:auto;margin-bottom:1rem}
+  nav button {white-space:nowrap}
+  main {padding-top:1rem}
+  h1 {margin-top:1.8rem}
+}

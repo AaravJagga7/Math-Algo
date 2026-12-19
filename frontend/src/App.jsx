@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTrained } from './api.js'
 import Predict from './Predict.jsx'
 import Maths from './Maths.jsx'
 import Jump from './Jump.jsx'
@@ -20,15 +21,14 @@ function useActive() {
   return id
 }
 
-const RESULTS = [
-  ['Patients', '768'],
-  ['Newton, all 8 features', '5 iterations'],
-  ['Gradient descent, all 8 features', '91 iterations'],
-  ['Accuracy on unseen patients', '77.9%'],
-]
-
 export default function App() {
   const active = useActive()
+  const saved = useTrained()
+  const results = saved ? [
+    ['Patients', saved.data.patients],
+    ['Newton steps', saved.model.newton_steps],
+    ['Holdout accuracy at 0.5', (100 * saved.test.at_half.accuracy).toFixed(1) + '%'],
+  ] : []
   return (
     <>
       <nav>
@@ -38,12 +38,12 @@ export default function App() {
       <header id="top">
         <h1>Predicting diabetes with Newton's method</h1>
         <Valley />
-        <dl className="results">{RESULTS.map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="results">{results.map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
       </header>
       <main><Predict /><Maths /><Jump /><Steps /><Race /><Separable />
         <section id="quality">
           <h2>How good is the model?</h2>
-          <p>Tested on patients it had not seen (10-fold cross-validation, recorded from the Python program), the model is right for <strong>77.9%</strong> of patients. Always answering "no diabetes" would be right for 65.1%. It finds 154 of the 268 patients with diabetes and misses 114, so it would need a lower threshold than one half to be useful for screening.</p>
+          <p>Legacy holdout results appear above when the saved lesson model is available. <a href="/">Return to Curvance</a></p>
         </section>
       </main>
       <footer>Data: Pima Indians Diabetes dataset. All patients are women of Pima heritage aged 21 or over, so the model should not be applied to other groups.</footer>

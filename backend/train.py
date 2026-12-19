@@ -7,6 +7,7 @@
 3. Fit on all training patients, and score the test set once.
 """
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -18,8 +19,18 @@ LAMBDAS = [0.01, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0]
 TARGET_SENSITIVITY = 0.80      # screening: find at least 80% of the training patients with diabetes
 
 
+
+SCHEMA = ["Pregnancies", "Glucose", "BloodPressure", "SkinThickness", "Insulin",
+          "BMI", "DiabetesPedigreeFunction", "Age", "Outcome"]
+HASH = "c1e0f7d59d2e366cff1ab9fee1796e1e381ea5da64c6d96ef4baabf1eda5f238"
+
+
 def load_data():
+    if sha256(DATA.read_bytes()).hexdigest() != HASH:
+        raise ValueError("unexpected dataset fingerprint")
     D = np.loadtxt(DATA, delimiter=",")
+    if D.shape != (768, 9) or not np.isfinite(D).all() or (D < 0).any() or not np.isin(D[:, 8], [0, 1]).all():
+        raise ValueError("invalid Pima schema")
     return D[:, :8], D[:, 8].astype(int)
 
 

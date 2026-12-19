@@ -8,3 +8,12 @@ __pycache__/
 # old UI backups, not used by the app
 frontend/saved-*-version/
 .pytest_cache/
+
+# local planning & prompt notes
+AGENTS.md
+CODEX_PROMPTS.md
+CURVANCE_MASTER_SPEC.md
+EXPERIMENT_PROTOCOL.md
+ACCEPTANCE_CHECKLIST.md
+FOLDER_LAYOUT.md
+IMPLEMENTATION_STATUS.md
