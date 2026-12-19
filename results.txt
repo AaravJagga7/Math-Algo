@@ -1,0 +1,133 @@
+
+=== A. Data ===
+n 768 positives 268 zeros per column [111   5  35 227 374  11   0   0]
+mean [  3.845052 120.894531  69.105469  20.536458  79.799479  31.992578   0.471876  33.240885]
+sd [  3.367384  31.951796  19.343202  15.941829 115.168949   7.879026   0.331113  11.752573]
+
+=== B. Worked example: glucose only ===
+sum z*y = 170.7968353540654  X'X = [768.  -0.  -0. 768.]
+k=0 b=(0.00000000,0.00000000) loss=532.337035 g=(1.160000e+02,-1.707968e+02) H=[192.00000,0.00000,192.00000] step=(-6.041667e-01,8.895669e-01)
+k=1 b=(-0.60416667,0.88956685) loss=410.495735 g=(1.680263e+01,-3.140274e+01) H=[153.02696,20.37638,123.15688] step=(-1.469923e-01,2.793016e-01)
+k=2 b=(-0.75115894,1.16886844) loss=404.450779 g=(1.752988e+00,-3.576490e+00) H=[136.61390,23.93493,100.13246] step=(-1.992385e-02,4.048004e-02)
+k=3 b=(-0.77108279,1.20934847) loss=404.359849 g=(2.913198e-02,-6.544600e-02) H=[134.35651,24.25591,97.07257] step=(-3.545347e-04,7.627857e-04)
+k=4 b=(-0.77143732,1.21011126) loss=404.359819 g=(9.256512e-06,-2.267315e-05) H=[134.31489,24.26084,97.01541] step=(-1.163873e-07,2.628119e-07)
+k=5 b=(-0.77143744,1.21011152) loss=404.359819 g=(1.016964e-12,-2.692957e-12) H=[134.31488,24.26084,97.01539] step=(-1.318070e-14,3.105416e-14)
+glucose 100 p = 0.1732485586088468
+glucose 148 p = 0.5634385071090005
+glucose 180 p = 0.8126110403518109
+raw slope 0.03787303615159947 p=1/2 at glucose 141.26357260426863
+
+=== C. Full model, lambda=0, stop at |g|<=1e-6|g0| ===
+Newton     iters=   5 ms=   0.449 loss=361.722689 |b-b*|=3.72e-10
+IRLS       iters=   5 ms=   0.673 loss=361.722689 |b-b*|=3.72e-10
+Newton-FD  iters=   5 ms=   2.261 loss=361.722689 |b-b*|=3.72e-10
+GD         iters=  91 ms=   2.079 loss=361.722689 |b-b*|=5.71e-06
+  intercept       b= -0.8711 se=0.0969 z= -8.99 OR=0.418 CI=(0.35,0.51)
+  pregnancies     b=  0.4148 se=0.1080 z=  3.84 OR=1.514 CI=(1.23,1.87)
+  glucose         b=  1.1235 se=0.1185 z=  9.48 OR=3.076 CI=(2.44,3.88)
+  blood pressure  b= -0.2572 se=0.1012 z= -2.54 OR=0.773 CI=(0.63,0.94)
+  skin thickness  b=  0.0099 se=0.1100 z=  0.09 OR=1.010 CI=(0.81,1.25)
+  insulin         b= -0.1372 se=0.1038 z= -1.32 OR=0.872 CI=(0.71,1.07)
+  BMI             b=  0.7068 se=0.1189 z=  5.95 OR=2.027 CI=(1.61,2.56)
+  pedigree        b=  0.3130 se=0.0991 z=  3.16 OR=1.367 CI=(1.13,1.66)
+  age             b=  0.1747 se=0.1097 z=  1.59 OR=1.191 CI=(0.96,1.48)
+Newton errors 1.705e+00 5.778e-01 1.302e-01 7.686e-03 2.794e-05 3.721e-10 0.000e+00
+e_{k+1}/e_k^2 0.199 0.390 0.453 0.473
+max Newton/IRLS iterate difference 1.94e-15
+eig H* [ 46.747742  53.852308  59.155375  88.583746 103.820957 109.676424 119.787877 207.833981 241.439683] L 402.12094949545076 cond H* 5.16473459691178
+GD predicted rate 0.883747060530523 observed 0.8836195628648683
+
+=== D. Finite-difference step h ===
+h=1e-12 rel err=4.59e-05
+h=1e-11 rel err=4.08e-06
+h=1e-10 rel err=3.93e-07
+h=1e-09 rel err=5.98e-08
+h=1e-08 rel err=4.69e-09
+h=1e-07 rel err=6.04e-10
+h=1e-06 rel err=5.11e-11
+h=1e-05 rel err=2.26e-11
+h=1e-04 rel err=2.20e-09
+h=1e-03 rel err=2.20e-07
+h=1e-02 rel err=2.20e-05
+h=1e-01 rel err=2.18e-03
+h=1e+00 rel err=1.17e-01
+
+=== E. Features vs iterations and time, lambda=1, all 768 patients ===
+first 1   d=  1 L/lmin=      1.3 | Newton 3 it 0.25 ms (gap 4e-12) | IRLS 3 it 0.30 ms (gap 4e-12) | Newton-FD 3 it 0.39 ms (gap 4e-12) | GD 8 it 0.18 ms (gap 6e-11) 
+first 2   d=  2 L/lmin=      2.6 | Newton 4 it 0.37 ms (gap 2e-11) | IRLS 4 it 0.43 ms (gap 2e-11) | Newton-FD 4 it 0.74 ms (gap 2e-11) | GD 25 it 0.57 ms (gap 3e-10) 
+first 4   d=  4 L/lmin=      3.3 | Newton 4 it 0.37 ms (gap 2e-11) | IRLS 4 it 0.50 ms (gap 2e-11) | Newton-FD 4 it 1.16 ms (gap 2e-11) | GD 35 it 0.84 ms (gap 2e-10) 
+first 8   d=  8 L/lmin=      8.4 | Newton 5 it 0.45 ms (gap 0e+00) | IRLS 5 it 0.71 ms (gap 0e+00) | Newton-FD 5 it 2.27 ms (gap 0e+00) | GD 88 it 2.00 ms (gap 8e-10) 
+degree 2  d= 44 L/lmin=    113.0 | Newton 6 it 0.72 ms (gap 0e+00) | IRLS 6 it 3.72 ms (gap 0e+00) | Newton-FD 6 it 12.54 ms (gap 0e+00) | GD 1035 it 24.11 ms (gap 6e-09) 
+degree 3  d=164 L/lmin=   3147.5 | Newton 8 it 2.87 ms (gap 8e-10) | IRLS 8 it 30.87 ms (gap 8e-10) | Newton-FD 8 it 100.25 ms (gap 8e-10) | GD 22048 it 828.70 ms (gap 1e-07) 
+degree 4  d=494 L/lmin=   9974.4 | Newton 10 it 20.41 ms (gap 3e-14) | IRLS 10 it 187.65 ms (gap 3e-14) | Newton-FD 10 it 786.66 ms (gap -3e-14) | GD 76180 it 6067.79 ms (gap 2e-07) 
+
+=== F. Separability certificates (linear model, first m patients) ===
+m= 10 separable    steps=1 exact check=True LP=separable
+m= 15 separable    steps=2 exact check=True LP=separable
+m= 16 separable    steps=5 exact check=True LP=separable
+m= 17 separable    steps=5 exact check=True LP=separable
+m= 18 overlapping  steps=8 exact check=True LP=overlapping
+m= 19 overlapping  steps=7 exact check=True LP=overlapping
+m= 20 overlapping  steps=7 exact check=True LP=overlapping
+m= 30 overlapping  steps=3 exact check=True LP=overlapping
+m= 50 overlapping  steps=2 exact check=True LP=overlapping
+m=100 overlapping  steps=3 exact check=True LP=overlapping
+m=200 overlapping  steps=3 exact check=True LP=overlapping
+m=400 overlapping  steps=3 exact check=True LP=overlapping
+m=768 overlapping  steps=3 exact check=True LP=overlapping
+disagreements or failed proofs among 94 cases: 0
+degree 2 d=44 all 768: overlapping steps=5 patients in certificate=768 residual of certificate=3.5e-14 LP=overlapping
+degree 3 d=164 all 768: overlapping steps=10 patients in certificate=726 residual of certificate=8.7e-14 LP=LP failed
+degree 4 d=494 all 768: separable steps=4 patients in certificate=all margins>0 residual of certificate=8.2e-02 LP=separable
+alpha for m=18, scaled: [0.150487 0.258576 0.029634 0.758489 0.122213 0.347083 0.370806 0.924644 0.000002 0.168779 0.039012 0.195604 0.639305 0.
+ 0.010265 0.848286 0.071033 1.      ]
+
+=== G. Newton on 17 (separable) vs 18 (overlapping) patients ===
+m=17  k      loss        loss ratio   |b|       min margin  decr^2/loss  lmax(H)
+      0  1.1784e+01       nan      0.000     -0.000  7.320e-01  2.35e+01
+      1  6.7367e+00    0.5717      2.016     -0.463  3.214e-01  1.28e+01
+      2  5.3330e+00    0.7916      3.631     -0.746  2.026e-01  1.04e+01
+      3  4.6272e+00    0.8677      5.464     -0.889  1.780e-01  9.18e+00
+      4  4.0131e+00    0.8673      7.693     -0.640  6.429e-01  9.23e+00
+      5  2.1922e+00    0.5462     22.975      0.621  1.179e+00  8.62e+00
+      6  6.2325e-01    0.2843     54.138      2.153  1.044e+00  3.50e+00
+      7  2.1574e-01    0.3462     78.686      3.269  1.015e+00  1.32e+00
+      8  7.7782e-02    0.3605    101.826      4.307  1.005e+00  4.92e-01
+      9  2.8410e-02    0.3652    124.514      5.320  1.002e+00  1.81e-01
+     10  1.0424e-02    0.3669    147.044      6.325  1.001e+00  6.68e-02
+     11  3.8312e-03    0.3675    169.516      7.327  1.000e+00  2.46e-02
+     12  1.4089e-03    0.3678    191.967      8.328  1.000e+00  9.05e-03
+     15  7.0132e-05    0.3679    259.291     11.328  1.000e+00  4.51e-04
+     20  4.7254e-07    0.3679    371.489     16.328  1.000e+00  3.04e-06
+     25  3.1839e-09    0.3679    483.687     21.328  1.000e+00  2.05e-08
+m=18  k      loss        loss ratio   |b|       min margin  decr^2/loss  lmax(H)
+      0  1.2477e+01       nan      0.000     -0.000  6.307e-01  2.39e+01
+      1  7.9915e+00    0.6405      2.326     -0.595  1.571e-01  1.31e+01
+      2  7.2206e+00    0.9035      3.382     -0.767  4.714e-02  1.05e+01
+      3  7.0071e+00    0.9704      3.879     -0.993  2.689e-02  9.53e+00
+      4  6.8799e+00    0.9819      3.784     -1.079  1.463e-02  9.26e+00
+      5  6.8221e+00    0.9916      3.697     -1.164  1.258e-03  9.11e+00
+      6  6.8175e+00    0.9993      3.718     -1.197  1.457e-05  9.04e+00
+      7  6.8175e+00    1.0000      3.721     -1.200  2.395e-09  9.03e+00
+      8  6.8175e+00    1.0000      3.721     -1.200  6.703e-17  9.03e+00
+      9  6.8175e+00    1.0000      3.721     -1.200  4.735e-31  9.03e+00
+     10  6.8175e+00    1.0000      3.721     -1.200  3.471e-31  9.03e+00
+     11  6.8175e+00    1.0000      3.721     -1.200  -6.393e-32  9.03e+00
+     12  6.8175e+00    1.0000      3.721     -1.200  1.383e-30  9.03e+00
+     15  6.8175e+00    1.0000      3.721     -1.200  1.170e-31  9.03e+00
+     20  6.8175e+00    1.0000      3.721     -1.200  1.068e-31  9.03e+00
+     25  6.8175e+00    1.0000      3.721     -1.200  2.463e-31  9.03e+00
+GD m=17 k=10 loss=6.686e+00 |b|=1.277 min margin=-0.666
+GD m=17 k=100 loss=4.504e+00 |b|=3.871 min margin=-0.500
+GD m=17 k=1000 loss=3.389e+00 |b|=9.881 min margin=-0.268
+GD m=17 k=10000 loss=1.083e+00 |b|=38.118 min margin=1.290
+GD m=17 k=100000 loss=1.125e-01 |b|=88.252 min margin=3.699
+ridge m=17 lam=1.0: Newton 6 it, GD 208 it, |b|=1.454, |b-bg|=8.8e-06
+ridge m=17 lam=0.1: Newton 7 it, GD 1357 it, |b|=3.818, |b-bg|=7.1e-05
+ridge m=17 lam=0.01: Newton 10 it, GD 16321 it, |b|=11.889, |b-bg|=8.2e-04
+ridge m=17 lam=0.001: Newton 11 it, GD 126581 it, |b|=41.141, |b-bg|=1.1e-02
+
+=== H. Prediction: 10-fold CV, fold = row number mod 10 (no shuffling) ===
+all 768 as recorded: acc=0.7786 baseline=0.6510 sens=0.575 spec=0.888 AUC=0.827 TP=154 FN=114 FP=56 TN=444
+complete cases 392 acc=0.7806 baseline=0.6684 sens=0.569 spec=0.885 AUC=0.843 TP=74 FN=56 FP=30 TN=232
+complete-case coefficients [-1.000257  0.263512  1.17952  -0.017725  0.117858 -0.097956  0.495081  0.393667  0.345891] iters 5

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vercel/
+.env*
+__pycache__/
+.DS_Store
+
+# old UI backups, not used by the app
+frontend/saved-*-version/
