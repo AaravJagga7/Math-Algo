@@ -1,0 +1,14 @@
+# upload only what the site and the API need
+/*
+!/api
+!/backend
+!/data
+!/frontend
+!/logreg.py
+!/requirements.txt
+!/vercel.json
+node_modules
+dist
+saved-*-version
+__pycache__
+.env*

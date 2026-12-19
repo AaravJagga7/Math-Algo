@@ -4,26 +4,31 @@ from typing import Optional
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.model import FEATURES, load
+from backend.model import FEATURES, LIMITS, load
 
 model, record = load()
 app = FastAPI(title="Diabetes model", description="Logistic regression trained by Newton's method. Not medical advice.")
 
 
-def measured(limit):
-    return Field(None, ge=0, le=limit, allow_inf_nan=False, description="null or 0 = not measured")
+def limits(name):
+    lo, hi = LIMITS[name]
+    return {"ge": lo, "le": hi, "allow_inf_nan": False}
+
+
+def measured(name):
+    return Field(None, description="null or 0 = not measured", **limits(name))
 
 
 class Patient(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    pregnancies: int = Field(ge=0, le=25)
-    glucose: Optional[float] = measured(600)
-    blood_pressure: Optional[float] = measured(250)
-    skin_thickness: Optional[float] = measured(120)
-    insulin: Optional[float] = measured(1500)
-    bmi: Optional[float] = measured(100)
-    pedigree: float = Field(ge=0, le=5, allow_inf_nan=False)
-    age: float = Field(ge=21, le=120, allow_inf_nan=False, description="the dataset has no one under 21")
+    pregnancies: int = Field(ge=LIMITS["pregnancies"][0], le=LIMITS["pregnancies"][1])
+    glucose: Optional[float] = measured("glucose")
+    blood_pressure: Optional[float] = measured("blood_pressure")
+    skin_thickness: Optional[float] = measured("skin_thickness")
+    insulin: Optional[float] = measured("insulin")
+    bmi: Optional[float] = measured("bmi")
+    pedigree: float = Field(**limits("pedigree"))
+    age: float = Field(**limits("age"))
 
 
 @app.get("/api/model")

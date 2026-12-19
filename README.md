@@ -15,7 +15,13 @@ python3 -m uvicorn backend.app:app --port 8765      # API, docs at http://localh
 python3 -m pytest backend                           # tests
 ```
 
-In a second terminal:
+To type in your own values and get an answer in the terminal:
+
+```
+python3 -m backend.predict
+```
+
+For the website, in a second terminal:
 
 ```
 cd frontend
@@ -23,7 +29,18 @@ npm install
 npm run dev                                         # http://localhost:5180
 ```
 
-The site uses the backend for predictions when it is running. Without it (as on the live site), the model is trained in the browser instead.
+The site loads the trained model from the backend (`/api/model`) and evaluates it in the browser, so the bubbles and sliders respond instantly. Without it, the model is trained in the browser instead.
+
+## Publish
+
+The live site runs the same backend as a Vercel Python function (`api/index.py`, set up in `vercel.json`). From this folder:
+
+```
+npx vercel link --yes --project newton-diabetes-lesson   # first time only
+npx vercel deploy --prod
+```
+
+Retrain with `python3 -m backend.train` first if the training code changed: the site serves the saved `backend/model.json`.
 
 ## How the backend model is trained
 

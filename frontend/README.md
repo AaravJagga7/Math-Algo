@@ -13,11 +13,4 @@ npm run build    # static site in dist/
 
 https://newton-diabetes-lesson.vercel.app
 
-To publish changes (the build empties `dist`, so link it again each time):
-
-```
-npm run build
-cd dist
-npx vercel link --yes --project newton-diabetes-lesson
-npx vercel deploy --prod
-```
+To publish changes, see "Publish" in `../README.md`.

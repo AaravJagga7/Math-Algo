@@ -61,7 +61,14 @@ input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; backgroun
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); border: 1.5px solid var(--ink); }
 output, dd, td, .bars b { font-variant-numeric: tabular-nums; }
 
+/* typing in your own values */
+.own label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .8rem; min-height: 2.9rem; font-weight: 500; }
+.own small { display: block; font-weight: 400; } .own input[type=number] { width: 7rem; flex: none; } .own .row { margin-top: 1.2rem; }
+.waiting { margin: 3rem auto; text-align: center; } #predict .panel { scroll-margin-top: 5rem; }
+
 /* the flower: one petal per measurement */
+.petal { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; } .petal.active { stroke: var(--ink); stroke-width: 2.5; }
+.core, .pct { pointer-events: none; } .petal-info { text-align: center; min-height: 3em; margin: 0 auto .5rem; }
 .flower { display: block; width: 100%; max-width: 440px; margin: 0 auto .5rem; overflow: visible; }
 .flower circle { transition: cx .2s, cy .2s, r .2s; } .outline circle { fill: var(--surface); stroke: var(--surface); stroke-width: 3; }
 .up-fill { fill: var(--red); } .down-fill { fill: var(--blue); } .core { fill: var(--page); } .flower text { fill: var(--ink); }

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { loadData, design, newton, gradientDescent, certify, eigenvalues, evaluate } from './src/math.js'
+import { loadData, design, newton, gradientDescent, certify, eigenvalues, evaluate, sigmoid } from './src/math.js'
 
 const data = loadData(readFileSync(new URL('../data/pima-indians-diabetes.csv', import.meta.url), 'utf8'))
 const { y } = data
@@ -51,4 +51,13 @@ test('one-weight demo: both methods lower the error at every jump, from every sl
       }
       close(b, A[1], 1e-4)
     }
+})
+
+test('browser formula matches the Python model (values from /api/predict)', async () => {
+  const { contributions } = await import('./src/api.js')
+  const { model } = JSON.parse(readFileSync(new URL('../backend/model.json', import.meta.url)))
+  const parts = contributions(model, [6, 148, 72, 35, 0, 33.6, 0.627, 50])
+  const p = sigmoid(model.coef[0] + parts.reduce((a, b) => a + b, 0))
+  assert.ok(Math.abs(p - 0.7112046607852713) < 1e-12)
+  assert.ok(Math.abs(parts[4] - 0.024450349714687056) < 1e-12)
 })

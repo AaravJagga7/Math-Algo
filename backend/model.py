@@ -17,6 +17,9 @@ FEATURES = ["pregnancies", "glucose", "blood_pressure", "skin_thickness",
             "insulin", "bmi", "pedigree", "age"]
 # In the dataset a 0 in these columns means "not measured".
 CAN_BE_MISSING = [1, 2, 3, 4, 5]
+# Accepted input, lowest and highest. The dataset has no one under 21.
+LIMITS = {"pregnancies": (0, 25), "glucose": (0, 600), "blood_pressure": (0, 250), "skin_thickness": (0, 120),
+          "insulin": (0, 1500), "bmi": (0, 100), "pedigree": (0, 5), "age": (21, 120)}
 PREPROCESSING = ["as_recorded", "median", "median_and_flags"]
 MODEL_PATH = Path(__file__).with_name("model.json")
 

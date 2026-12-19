@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sklearn.linear_model import LogisticRegression
 
+from backend import predict
 from backend.app import app
 from backend.model import MODEL_PATH, load
 from backend.train import every_kth, load_data, train
@@ -62,3 +63,12 @@ def test_bad_input_is_rejected(change):
 
 def test_model_endpoint():
     assert client.get("/api/model").json()["data"]["patients"] == 768
+
+
+def test_typed_values_give_the_same_answer_as_the_api(monkeypatch, capsys):
+    typed = iter(["6", "abc", "9999", "148", "72", "35", "", "33.6", "0.627", "5", "50"])   # with mistakes
+    monkeypatch.setattr("builtins.input", lambda prompt: next(typed))
+    predict.main()
+    out = capsys.readouterr().out
+    assert f"{client.post('/api/predict', json=PATIENT).json()['probability']:.1%}" in out
+    assert "Higher risk" in out and "median was used: insulin" in out
