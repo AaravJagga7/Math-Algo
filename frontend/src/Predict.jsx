@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FEATURES, sigmoid } from './math.js'
 import { data, FULL } from './data.js'
 import { Slider, fmt, M } from './ui.jsx'
+import { useServer } from './api.js'
 
 const RANGE = FEATURES.map((_, j) => {
   const c = data.raw.map((r) => r[j])
@@ -30,15 +31,17 @@ export default function Predict() {
   const [id, setId] = useState(1)
   const [x, setX] = useState(data.raw[0])
   const edited = x.some((v, j) => v !== data.raw[id - 1][j])
-  const parts = x.map((v, j) => (FULL.b[j + 1] * (v - data.mean[j])) / data.sd[j])
-  const eta = FULL.b[0] + parts.reduce((a, b) => a + b, 0)
+  const { info, result } = useServer(x)
+  const parts = result ? result.parts : x.map((v, j) => (FULL.b[j + 1] * (v - data.mean[j])) / data.sd[j])
+  const intercept = result ? result.intercept : FULL.b[0]
+  const eta = intercept + parts.reduce((a, b) => a + b, 0)
   const p = sigmoid(eta)
   const load = (k) => { const i = Math.min(data.n, Math.max(1, Math.round(k) || 1)); setId(i); setX(data.raw[i - 1]) }
   const big = Math.max(1, ...parts.map(Math.abs))
   return (
     <section id="predict">
       <h2>Try the trained model</h2>
-      <p>Pick a real patient, then change a measurement and watch the probability move. The model was trained in your browser when this page loaded.</p>
+      <p>Pick a real patient, then change a measurement and watch the probability move. {result ? `Predictions come from the Python backend, whose model was trained on ${info.data.train} patients.` : 'The model was trained in your browser when this page loaded.'}</p>
       <div className="split">
         <div className="panel">
           <div className="row">
@@ -51,12 +54,13 @@ export default function Predict() {
             <Slider key={f.name} label={f.name} value={x[j]} shown={`${x[j]}${f.unit ? ' ' + f.unit : ''}`}
               min={RANGE[j][0]} max={RANGE[j][1]} step={f.step} onChange={(v) => setX(x.map((o, i) => (i === j ? v : o)))} />
           ))}
-          <p className="note">A classroom model, not medical advice. A value of 0 for glucose, blood pressure, skin thickness, insulin or BMI means "not measured" in this dataset.</p>
+          <p className="note">A classroom model, not medical advice. A value of 0 for glucose, blood pressure, skin thickness, insulin or BMI means "not measured" in this dataset.{result && ' The backend fills it with the middle value of the training patients.'}</p>
         </div>
         <div className="panel">
           <Flower parts={parts} p={p} />
           <p className="hero"><strong>{(100 * p).toFixed(1)}%</strong> estimated probability of diabetes</p>
           <p>{edited ? `You have changed patient ${id}, so there is no recorded outcome to compare with.` : `Recorded outcome for patient ${id}: ${data.y[id - 1] ? 'diabetes' : 'no diabetes'}.`}</p>
+          {result && <p>{result.flagged ? 'Flagged for follow-up' : 'Not flagged'}: the cut-off is {(100 * result.threshold).toFixed(1)}%. On {info.data.test} test patients kept out of training, it caught {info.test.at_threshold.tp} of the {info.data.test_positive} with diabetes and wrongly flagged {info.test.at_threshold.fp} of the {info.data.test - info.data.test_positive} without.</p>}
           <h3>What pushed the score</h3>
           <ul className="bars">
             {parts.map((v, j) => (
@@ -65,7 +69,7 @@ export default function Predict() {
                 <b>{v >= 0 ? '+' : '−'}{Math.abs(v).toFixed(2)}</b></li>
             ))}
           </ul>
-          <p className="note">Orange raises the risk, blue lowers it. Bigger petals push harder. Adding the intercept {fmt(FULL.b[0], 2)} gives <M>{`\\eta=${eta.toFixed(2)}`}</M>, and <M>{`p=1/(1+e^{-\\eta})=${p.toFixed(3)}`}</M>.</p>
+          <p className="note">Orange raises the risk, blue lowers it. Bigger petals push harder. Adding the intercept {fmt(intercept, 2)} gives <M>{`\\eta=${eta.toFixed(2)}`}</M>, and <M>{`p=1/(1+e^{-\\eta})=${p.toFixed(3)}`}</M>.</p>
         </div>
       </div>
     </section>

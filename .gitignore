@@ -7,3 +7,4 @@ __pycache__/
 
 # old UI backups, not used by the app
 frontend/saved-*-version/
+.pytest_cache/
