@@ -1,7 +1,7 @@
 import numpy as np
 from backend.engine import Objective, solve
 from backend.train import every_kth
-from backend.feature_engineering import SETS
+from backend.feature_engineering import NAMES, SETS, indices
 from backend.preprocessing import design, prepare
 from backend.evaluation import metrics
 
@@ -13,7 +13,9 @@ def candidate(R, y, folds, name, lam, impute="median"):
     if folds.shape != (len(y),) or not np.array_equal(np.unique(folds), np.arange(5)):
         raise ValueError("every row must belong to one of five nonempty folds")
     z = np.empty(len(y))
-    info = dict(name=name, lam=lam, size=len(SETS[name]), impute=impute)
+    features = [NAMES[i] for i in indices(name)]
+    info = dict(name=name, lam=lam, size=len(features), parameters=len(features)+1,
+                features=features, impute=impute)
     for fold in range(5):
         train = folds != fold
         m = prepare(R[train], name, impute)

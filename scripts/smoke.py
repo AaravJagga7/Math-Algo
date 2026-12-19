@@ -10,6 +10,7 @@ import uvicorn
 from backend.experiments import runner as research
 from backend.app import app
 from tests.test_pipeline import R, y
+from scripts.research import execute
 
 
 def main():
@@ -17,8 +18,18 @@ def main():
         research.ROOT = Path(folder)
         research.load_data = lambda: (R, y)
         research.HASH = "browser-test-only"
-        for key in ("E08", "E09", "E12"):
-            research.generate(key, 1)
+        # Keep all fixture sizes small while preserving distinct chart coordinates.
+        generator, solver = research.synthetic, research.solve
+        def tiny(n, d, *args, **kwargs):
+            return generator(32+n//100, 2+int(d).bit_length(), *args, **kwargs)
+
+        def bounded(obj, method, **kwargs):
+            kwargs.setdefault("cap", 80)
+            return solver(obj, method, **kwargs)
+
+        research.synthetic, research.solve = tiny, bounded
+        execute("all", 1, resume=True)
+        execute("all", 1, resume=True)
         server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8765, log_level="error"))
         worker = Thread(target=server.run, daemon=True)
         worker.start()

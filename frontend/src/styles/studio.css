@@ -33,7 +33,33 @@ form button {background:#006b61;color:white}
 pre {max-height:25rem;overflow:auto;font-size:.9rem}
 code,summary {color:var(--accent)}
 .matrix {display:grid;gap:2px;max-width:29rem}
-.matrix span {aspect-ratio:1}
+.matrix button {aspect-ratio:1;padding:0;border:0;border-radius:2px;min-width:0}
+.matrix button:focus-visible {opacity:1!important;outline:3px solid var(--ink)}
+.readiness {font-size:.85rem;font-weight:600;color:var(--accent)}
+figure {padding:1.1rem;border:1px solid var(--line);margin:1.4rem 0;border-radius:.9rem}
+figcaption {font-weight:600;margin-bottom:1rem}
+figure svg {display:block;width:100%;fill:currentColor;font:14px system-ui}
+figure small {color:var(--soft)}
+.bar {display:grid;grid-template-columns:minmax(6rem,28%) 1fr minmax(4rem,auto);gap:.8rem;align-items:center;font-size:.88rem;margin:.65rem 0}
+.track {background:var(--bg);border-radius:4px;overflow:hidden}
+.track div {height:.85rem;border-radius:3px}
+output {text-align:right;font-variant-numeric:tabular-nums}
+.legend {display:flex;gap:.75rem;flex-wrap:wrap;font-size:.84rem}
+.legend span {padding-left:.4rem}
+.confusion {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.confusion div {background:var(--bg);padding:1rem}
+.confusion b {float:right}
+.confusion div:first-child,.confusion div:last-child {background:var(--accent);color:var(--paper)}
+.estimate {background:#124841;color:white;margin:1rem 0;padding:1.4rem;border-radius:1rem}
+.estimate h2 {font-size:2.4rem;margin:0}
+@media(min-width:851px){aside {position:sticky;top:0;height:100vh;overflow:auto}}
+@media(max-width:540px){
+  figure {padding:.65rem;margin-inline:-.6rem}
+  .bar {gap:.35rem;font-size:.78rem}
+  figure svg {font-size:16px}
+  nav button {font-size:.84rem}
+  section {padding:1rem}
+}
 @media(max-width:850px){
   .shell {display:block}
   aside {padding:1rem}

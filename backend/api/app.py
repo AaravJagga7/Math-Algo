@@ -1,7 +1,7 @@
 """API for the trained model.   python3 -m uvicorn backend.app:app --port 8765"""
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.model import FEATURES, LIMITS, load
@@ -11,7 +11,10 @@ from fastapi.responses import JSONResponse
 from backend.api.studio import router, artifact
 from backend.pipeline import explain
 
-model, record = load()
+try:
+    model, record = load()
+except (OSError, ValueError, KeyError, TypeError):
+    model, record = None, None
 app = FastAPI(title="Curvance", description="Logistic regression trained by Newton's method. Not medical advice.")
 
 
@@ -39,11 +42,15 @@ class Patient(BaseModel):
 @app.get("/api/model")
 def describe():
     """How the model was trained and how it did on the test patients."""
+    if model is None:
+        raise HTTPException(503, "Legacy model unavailable")
     return record
 
 
 @app.post("/api/predict")
 def predict(patient: Patient):
+    if model is None:
+        raise HTTPException(503, "Legacy model unavailable")
     row = [[getattr(patient, f) or 0 for f in FEATURES]]
     p = float(model.predict_proba(row)[0])
     return {"probability": p, "threshold": record["threshold"], "flagged": p >= record["threshold"],
@@ -58,8 +65,41 @@ async def invalid_request(request, exc):
     return JSONResponse(status_code=422, content={"detail": "Check field names, numeric values and ranges"})
 
 
-@app.post("/api/studio/predict")
-@app.post("/api/sensitivity")
+class Term(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    feature: str
+    group: str
+    transformed: float
+    center: float
+    scale: float
+    value: float
+    coefficient: float
+    contribution: float
+
+
+class Explanation(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, protected_namespaces=())
+    version: int
+    model_id: str
+    input_order: list[str]
+    original: list[int | float | None]
+    imputation: str
+    measurements: dict[str, float]
+    imputed: dict[str, str]
+    imputed_values: dict[str, float]
+    outside: list[str]
+    terms: list[Term]
+    intercept: float
+    logit: float
+    probability: float = Field(ge=0, le=1)
+    threshold: float
+    classification: int
+    sensitivity: dict[str, float | None]
+    contrasts: dict[str, dict[str, float]]
+
+
+@app.post("/api/studio/predict", response_model=Explanation)
+@app.post("/api/sensitivity", response_model=Explanation)
 def studio_prediction(patient: Patient):
     model_data = artifact("E08")["result"]["model"]
     return explain([getattr(patient, f) for f in FEATURES], model_data)

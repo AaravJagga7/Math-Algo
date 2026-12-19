@@ -2,8 +2,10 @@ import {useEffect, useState} from 'react'
 
 export async function api(path, body) {
   const res = await fetch('/api/'+path, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
-  if (!res.ok) throw Error((await res.json()).detail || 'Request failed')
-  return res.json()
+  const data = await res.json().catch(()=>null)
+  if (!res.ok) throw Error(data?.detail || 'Request failed ('+res.status+')')
+  if (!data || typeof data!=='object') throw Error('Invalid API response')
+  return data
 }
 
 export function useData(path) {

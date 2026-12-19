@@ -54,6 +54,7 @@ try {
       assert.ok(await evaluate('document.querySelector("nav button[aria-current]").innerText.includes(document.querySelector("h1").innerText)'))
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth && !!document.querySelector("section").innerText'))
       if(process.env.CURVANCE_FIXTURE){
+        if(i===1) assert.ok(await evaluate("!!document.querySelector('figure svg') && !!document.querySelector('.matrix')"))
         if(i===2){
           await evaluate(`(()=>{
             const f=document.querySelector('form')
@@ -64,9 +65,22 @@ try {
           })()`)
           await pause(300)
           assert.ok(await evaluate("document.body.innerText.includes('Additive logit terms')"))
+          assert.ok(await evaluate("!!document.querySelector('.estimate') && document.querySelectorAll('.bar').length>=3"))
         }
         if(i===3 || i===4) assert.ok(await evaluate("!!document.querySelector('.matrix')"))
         if(i===5) assert.ok(await evaluate("document.querySelectorAll('details').length>=42"))
+        if(i===6){
+          for(let id=1;id<=12;id++){
+            await evaluate(`(()=>{
+              const select=document.querySelector('section select')
+              select.selectedIndex=${id-1}
+              select.dispatchEvent(new Event('change',{bubbles:true}))
+            })()`)
+            await pause(80)
+            for(let attempt=0;attempt<40 && !await evaluate("!!document.querySelector('section figure')");attempt++) await pause(100)
+            assert.ok(await evaluate("!!document.querySelector('section figure') && document.documentElement.scrollWidth<=innerWidth"),'research '+id)
+          }
+        }
         if(i===7){
           await evaluate("document.querySelector('details summary').click()")
           for(let attempt=0;attempt<40 && !await evaluate("!!document.querySelector('details pre')");attempt++) await pause(100)

@@ -5,10 +5,18 @@ import json
 import os
 import platform
 import tracemalloc
+from datetime import datetime, timezone
+from math import hypot
+from hashlib import sha256
+from tempfile import NamedTemporaryFile
 from contextlib import redirect_stdout
 from pathlib import Path
 import numpy as np
 from backend.engine import Objective, solve, sigmoid
+from backend.experiments import eda, timing
+from backend.experiments.inspection import checkpoints
+from backend.evaluation import evaluation
+from backend.feature_engineering import ABLATIONS, indices
 from backend.pipeline import (SETS, NAMES, GRID, prepare, design, metrics, candidate, select,
                               curvature, slice_loss, explain)
 from backend.train import HASH, SCHEMA, every_kth, load_data
@@ -30,7 +38,9 @@ def synthetic(n, d, mode="ordinary", rho=0.):
     else:
         y = (z > 0).astype(int)
         if mode == "near":
-            y[np.argmin(abs(z))] ^= 1
+            # Conflicting labels at the same point rule out strict separation.
+            X[-1] = X[0]
+            y[-1] = 1-y[0]
     return np.c_[np.ones(n), X], y
 
 
@@ -55,9 +65,12 @@ def benchmark(X, y, lam, methods, repeats, *, h=1e-5, rate=1., start=None, valid
         r = solve(obj, method, **options)
         r["traced_step_peak_bytes"] = peak
         b = np.array(r["beta"])
-        r.update(samples=samples, norm=float(np.linalg.norm(b)))
+        length = hypot(*b)
+        r.update(samples=samples, norm=length if np.isfinite(length) else None,
+                 timing=timing.summarize(samples))
         if r["status"] != "nonfinite":
             r["curvature"] = curvature(obj, b, h)
+            r["checkpoints"] = checkpoints(obj, r, h)
             if validation is not None and r["status"] == "converged":
                 V, labels = validation
                 r["validation"] = metrics(labels, V @ b)
@@ -70,6 +83,9 @@ def run(key, repeats):
     raw, labels = load_data()
     test = every_kth(labels, 5) == 4
     R, y = raw[~test], labels[~test]
+    if key == "EDA":
+        return dict(development=eda.summarize(R,y), full=eda.summarize(raw,labels),
+                    bins=12, association="pairwise observed", vif_method="median filled")
     folds = every_kth(y, 5)
     m = prepare(R, "M1")
     X = design(R, m)
@@ -77,7 +93,9 @@ def run(key, repeats):
         result = select(R, y)
         model = result["model"]
         obj = Objective(design(R, model), y, model["lam"])
-        result.update(curvature=curvature(obj, model["beta"]), landscape=slice_loss(obj, model["beta"]))
+        result["fit"]["checkpoints"] = checkpoints(obj, result["fit"])
+        result.update(curvature=curvature(obj, model["beta"]), landscape=slice_loss(obj, model["beta"]),
+                      selection="Pooled five-fold log loss within 0.0001, then fewer terms, model ID, loss")
         return result
     if key == "E12":
         locked = read("E08")
@@ -91,17 +109,21 @@ def run(key, repeats):
             bootstrap.append(metrics(t[ix], z[ix]) if len(np.unique(t[ix])) == 2 else None)
         bins = np.minimum((10*sigmoid(z)).astype(int), 9)
         return dict(model=model, metrics=metrics(t, z), bootstrap=bootstrap,
+                    **evaluation(t,z,y.mean()),
                     calibration=[dict(bin=i, n=int(sum(bins == i)), positives=int(t[bins == i].sum()),
                                       probability_sum=float(sigmoid(z[bins == i]).sum())) for i in range(10)])
     if key in ("E09", "E11"):
         rows = []
-        for imp in (["median", "mean"] if key == "E11" else ["median"]):
+        variants = [("M1","median")]
+        if key == "E11":
+            variants += [("M1","recorded"),("M1","mean")]+[(name,"median") for name in ABLATIONS]
+        for name, imp in variants:
             for lam in (GRID if key == "E09" else [.01]):
-                c = candidate(R, y, folds, "M1", lam, imp)
-                prep = prepare(R, "M1", imp)
+                c = candidate(R, y, folds, name, lam, imp)
+                prep = prepare(R, name, imp)
                 o = Objective(design(R, prep), y, lam)
                 r = solve(o, "damped", trace=False)
-                row = dict(cv=c, fit=r, norm=None, curvature=None, sensitivity=None)
+                row = dict(cv=c, fit=r, preprocessing=prep, norm=None, curvature=None, sensitivity=None)
                 if r["status"] == "converged":
                     prep["beta"] = r["beta"]
                     row.update(norm=float(np.linalg.norm(r["beta"])),
@@ -151,6 +173,9 @@ def validate_selection(result, d):
             or not isinstance(fit["counts"], dict) or not isinstance(fit["final"], dict)):
         raise ValueError("invalid final fit")
     search = result["search"]
+    if any(c["name"] not in SETS or c["lam"] not in GRID or
+           (c["status"]=="converged" and not isinstance(c["log_loss"],(int,float))) for c in search):
+        raise ValueError("invalid search")
     if not isinstance(search, list) or not search or not any(
             c["status"] == "converged" and c["name"] == result["model"]["name"]
             and c["lam"] == result["model"]["lam"] for c in search):
@@ -166,6 +191,29 @@ def validate_selection(result, d):
         a = np.asarray(values)
         if a.shape != shape or a.dtype.kind not in "fiu" or not np.isfinite(a).all():
             raise ValueError("invalid diagnostics")
+    validate_trace(fit,d)
+
+
+def validate_trace(run, d):
+    rows = run["trace"]
+    if run["method"] not in METHODS+["damped","backtracking","irls"] or not isinstance(rows,list):
+        raise ValueError("invalid optimizer")
+    if not isinstance(run["counts"],dict) or not isinstance(run["status"],str):
+        raise ValueError("missing status")
+    if not rows and run["status"]!="nonfinite":
+        raise ValueError("missing trace")
+    if rows and (rows[-1]["beta"]!=run["beta"] or rows[-1]["loss"]!=run["final"]["loss"]):
+        raise ValueError("inconsistent final iteration")
+    for i,row in enumerate(rows):
+        if (row["iteration"]!=i or len(row["beta"])!=d
+                or not all(isinstance(row[k],(int,float)) for k in ("loss","gradient","seconds","alpha"))
+                or not all(isinstance(x,(int,float)) for x in row["beta"])):
+            raise ValueError("inconsistent trace")
+    for point in run.get("checkpoints",[]):
+        k = point["iteration"]
+        if (k<0 or point["beta"]!=rows[k]["beta"] or point["loss"]!=rows[k]["loss"]
+                or len(point["gradient"])!=d or np.shape(point["diagnostics"]["matrix"])!=(d,d)):
+            raise ValueError("inconsistent checkpoint")
 
 
 def read(key):
@@ -179,6 +227,8 @@ def read(key):
         raise ValueError("artifact mismatch")
     json.dumps(data, allow_nan=False)
     result = data["result"]
+    if data.get("version", 1) not in (1,2):
+        raise ValueError("unsupported artifact version")
     if key in ("E08", "E12"):
         model = result["model"]
         names = [NAMES[i] for i in SETS[model["name"]]]
@@ -191,7 +241,7 @@ def read(key):
             if (a.shape != shape or a.dtype.kind not in "fiu"
                     or not np.isfinite(a).all() or np.max(abs(a.astype(float))) > 1e100):
                 raise ValueError("invalid fitted values")
-        if (min(model["scale"]) < 1e-100 or min(model["fill"]) <= 0
+        if (model["impute"] != "median" or min(model["scale"]) < 1e-100 or min(model["fill"]) <= 0
                 or model["threshold"] != .5 or model["lam"] not in GRID
                 or np.any(np.diff(model["bounds"], axis=0) < 0)):
             raise ValueError("invalid fitted preprocessing or configuration")
@@ -199,29 +249,65 @@ def read(key):
             validate_selection(result, d+1)
         elif not isinstance(result["metrics"], dict) or not result["metrics"]:
             raise ValueError("missing evaluation")
-    elif key != "EDA":
+        elif data.get("version")==2:
+            labels, logits = np.asarray(result["labels"]), np.asarray(result["logits"])
+            if (labels.ndim!=1 or labels.shape!=logits.shape or not np.isin(labels,[0,1]).all()
+                    or np.shape(result["probabilities"])!=labels.shape
+                    or not np.allclose(sigmoid(logits),result["probabilities"])
+                    or sum(b["n"] for b in result["calibration"])!=len(labels)):
+                raise ValueError("inconsistent evaluation")
+            for curve in ("roc","pr"):
+                points = np.asarray(result[curve])
+                if points.ndim!=2 or points.shape[1]!=2 or np.any((points<0)|(points>1)):
+                    raise ValueError("invalid curve")
+    elif key == "EDA":
+        eda.validate(result)
+    else:
         if not isinstance(result, list) or any(not isinstance(c, dict) for c in result):
             raise ValueError("invalid cases")
         for case in result:
             if key in ("E09", "E11"):
+                if "preprocessing" in case:
+                    prep = case["preprocessing"]
+                    names = [NAMES[j] for j in indices(prep["name"])]
+                    if (names != prep["features"] or prep["features"] != case["cv"]["features"]
+                            or len(case["fit"]["beta"]) != len(names)+1
+                            or len(prep["mean"]) != len(names) or len(prep["scale"]) != len(names)
+                            or min(prep["scale"]) <= 0):
+                        raise ValueError("inconsistent experiment terms")
                 if not case["cv"]["status"] or not case["fit"]["status"]:
                     raise ValueError("missing fit")
-            elif not case["runs"] or any(not r["status"] or not isinstance(r["trace"], list)
-                                         for r in case["runs"]):
+            elif not case["runs"]:
                 raise ValueError("missing trace")
+            else:
+                for run in case["runs"]:
+                    validate_trace(run,case["d"]+1)
     return data
 
 
+def fingerprint():
+    base = Path(__file__).resolve().parents[2]
+    digest = sha256()
+    for folder in ("backend","scripts"):
+        for path in sorted((base/folder).rglob("*.py")):
+            digest.update(path.relative_to(base).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
 def generate(key, repeats=10):
+    if key not in IDS+["EDA"]:
+        raise ValueError("unknown experiment")
     if (ROOT / (key+".json")).exists():
         raise FileExistsError("Archive existing run before regenerating")
     config = io.StringIO()
     with redirect_stdout(config):
         np.show_config()
     simulated = key in ("E03", "E04", "E05", "E06")
-    timed = key not in ("E08", "E09", "E11", "E12")
+    timed = key not in ("E08", "E09", "E11", "E12", "EDA")
     data = dict(id=key, hash=HASH, seed=SEED, source="Gaussian" if simulated else "Pima",
-                schema=None if simulated else SCHEMA,
+                schema=None if simulated else SCHEMA, version=2, code=fingerprint(),
+                created=datetime.now(timezone.utc).isoformat(),
                 split=None if simulated else "file order stratified every fifth",
                 objective="mean NLL + lambda/2 squared slopes", repetitions=repeats if timed else None,
                 armijo=1e-4, shrink=.5, gradient_norm="infinity",
@@ -229,7 +315,16 @@ def generate(key, repeats=10):
                 machine=platform.platform(), cpu=platform.processor(), blas=config.getvalue(),
                 threads={k: os.getenv(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")},
                 result=run(key, repeats))
-    payload = json.dumps(data, allow_nan=False)
+    if key in ("E03","E04"):
+        data["scaling"] = timing.scaling(data["result"], "d" if key=="E03" else "n")
+    payload = json.dumps(data, allow_nan=False, separators=(",",":")).encode()
+    if len(payload)>128*1024**2:
+        raise ValueError("artifact exceeds read limit")
     ROOT.mkdir(exist_ok=True)
-    with (ROOT / (key+".json")).open("x", encoding="utf8") as out:
+    with NamedTemporaryFile(dir=ROOT, delete=False, suffix=".partial") as out:
         out.write(payload)
+    tmp = Path(out.name)
+    try:
+        os.link(tmp, ROOT/(key+".json"))
+    finally:
+        tmp.unlink()

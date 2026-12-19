@@ -1,4 +1,5 @@
 """Read-only Curvance endpoints. Legacy /api/model and /api/predict remain available."""
+from math import hypot
 from fastapi import APIRouter, HTTPException
 from backend.model import FEATURES, LIMITS, CAN_BE_MISSING
 from backend.experiments.runner import IDS, read
@@ -20,7 +21,13 @@ def artifact(key):
 @router.get("/health")
 def health():
     R, _ = load_data()
-    return dict(status="ready", hash=HASH, rows=len(R), target=SCHEMA[-1],
+    try:
+        artifact("E08")
+        state = "Available"
+    except HTTPException as exc:
+        state = exc.detail
+    return dict(status="ready", model_ready=state=="Available", model_status=state,
+                hash=HASH, rows=len(R), target=SCHEMA[-1],
                 schema=[dict(key=f, name=SCHEMA[i], unit=UNITS[i], limits=LIMITS[f],
                              optional=i in CAN_BE_MISSING,
                              missing=int(sum(R[:, i] == 0)) if i in CAN_BE_MISSING else 0)
@@ -78,3 +85,37 @@ def evaluation():
     if model != result["model"]:
         raise HTTPException(409, "E12 uses a different model from E08")
     return result["metrics"]
+
+
+@router.get("/views/{key}")
+def view(key: str):
+    """Reduce large research files before crossing the wire."""
+    data = detail(key)
+    result = data["result"]
+    if key=="E12":
+        if training()["model"] != result["model"]:
+            raise HTTPException(409, "E12 uses a different model from E08")
+        return {k:v for k,v in result.items() if k not in
+                ("model","probabilities","labels","logits","bootstrap")}
+    if key in ("EDA","E08","E09","E11"):
+        return result
+    cases = []
+    for case in result:
+        compact = dict(case, runs=[])
+        for run in case["runs"]:
+            item = {k:v for k,v in run.items() if k not in
+                    ("beta","samples","curvature","checkpoints","trace")}
+            if key in ("E01","E02"):
+                item.update(trace=run["trace"], checkpoints=run.get("checkpoints",[]))
+            elif key=="E05":
+                rows = run["trace"]
+                stride = max(1, len(rows)//400)
+                item["trajectory"] = [
+                    dict(iteration=t["iteration"], loss=t["loss"],
+                         norm=hypot(*t["beta"]))
+                    for i,t in enumerate(rows) if i%stride==0 or i==len(rows)-1]
+            item["curvature"] = {k:v for k,v in run.get("curvature",{}).items()
+                                 if k not in ("matrix","spectrum")}
+            compact["runs"].append(item)
+        cases.append(compact)
+    return dict(cases=cases, scaling=data.get("scaling",[]))

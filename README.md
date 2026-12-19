@@ -7,7 +7,7 @@ Local academic demonstration of logistic regression. Use synthetic examples for 
 From the repository root, using Python 3.12, uv and Node 24 on Windows PowerShell, in separate terminals
 
 ```powershell
-uv venv .venv --python 3.12
+if (!(Test-Path .venv)) { uv venv .venv --python 3.12 }
 uv pip install -r backend/requirements.txt
 .\.venv\Scripts\python.exe -m pytest -q tests
 .\.venv\Scripts\python.exe -m uvicorn backend.app:app --port 8765
@@ -15,11 +15,11 @@ uv pip install -r backend/requirements.txt
 
 ```powershell
 cd frontend
-npm ci --no-audit --no-fund
-npm test
-npm run build
+npm.cmd ci --no-audit --no-fund
+npm.cmd test
+npm.cmd run build
 node smoke.mjs
-npm run dev
+npm.cmd run dev
 ```
 
 Open http://localhost:5180/ and http://127.0.0.1:8765/docs. The smoke script starts and closes its own preview server on port 5180. Set CHROME to the Chrome executable path if it differs from the Windows default. Activate the virtual environment for the shorter Python commands below. The backend uses NumPy and FastAPI. Scikit-learn is used in verification only.
@@ -36,7 +36,7 @@ frontend/src/Studio.jsx connects pages, components, services and styles. The ori
 
 The headerless CSV is byte-checked against SHA-256 `c1e0f7d59d2e366cff1ab9fee1796e1e381ea5da64c6d96ef4baabf1eda5f238`. Preserve CRLF. Input order follows backend.train.SCHEMA. Curvance keeps every fifth record within each class as holdout and repeats that deterministic allocation into five folds on the remaining rows. File order fixes both assignments. Seed 42 controls randomized operations.
 
-Training folds supply medians, ranges, means and population standard deviations. Zero denotes missing glucose, blood pressure, skin thickness, insulin and BMI. Zero pregnancies remains valid. See /api/health for units and accepted input bounds. Prediction requests never write patient data. Interpret sensitivities per raw unit, with discrete and imputed entries omitted.
+Training folds supply medians, ranges, means and population standard deviations. Zero denotes missing glucose, blood pressure, skin thickness, insulin and BMI. Zero pregnancies remains valid. See /api/health for units and accepted input bounds. Prediction requests never write patient data. Local derivatives are per original unit. Missing inputs have no derivative. Pregnancies and age use a one-unit change, reversed at the upper bound. The existing holdout has previously been inspected. Keep its results out of all model and threshold choices. It cannot provide independent external validation.
 
 M0 uses original units. M1 standardizes the eight features. M2 appends glucose squared, log1p insulin and age squared. M3 appends glucose times BMI and age times pregnancies. M4 appends both groups in order. M5 is a proposed fixed subset of pregnancies, glucose, BMI, pedigree, age and glucose times BMI with positive L2. Products and powers use raw imputed units before standardization. Review the subset before running. Within 0.0001 of the lowest pooled out-of-fold log loss, prefer fewer columns, earlier model number, then lower loss. Classification uses 0.5.
 
@@ -44,21 +44,43 @@ The shared float64 engine uses mean negative log likelihood plus lambda/2 times 
 
 ## Team-owned research workflow
 
-Review EXPERIMENT_PROTOCOL.md before execution. Each invocation writes one exclusive local artifacts/E##.json. Archive a previous run before regeneration. Use a consistent machine and thread settings. For example, in PowerShell with the environment activated
+Review EXPERIMENT_PROTOCOL.md and lock the protocol before execution. The following PowerShell command runs the complete suite with the same environment as the backend. Run from the repository root. The suite generates EDA, E01–E11 and finally E12 using the model saved by E08. EDA is descriptive only and never read by model selection.
 
 ```powershell
 $env:OPENBLAS_NUM_THREADS = "1"
 $env:MKL_NUM_THREADS = "1"
 $env:OMP_NUM_THREADS = "1"
-python -m backend.research E01 --repeats 10
-python -m backend.research E08
+.\.venv\Scripts\python.exe -m scripts.research all --resume --repeats 10
+```
+
+Each output is published from a complete temporary file using a hard link on the local filesystem. Use an NTFS workspace. A crash may leave a .partial file. Resume verifies completed files against the data hash, backend and scripts fingerprint, seed and timing repetition count. The interrupted experiment restarts from its beginning. Keep thread settings and hardware fixed and check the recorded environment. Use `--archive` instead of `--resume` for a fresh run. It moves selected files to a timestamped artifacts/archive directory. Archiving E08 also moves E12. Without either flag existing outputs are protected. The full suite may take considerable time, particularly FD scaling. No training occurs at startup.
+
+For a staged review, run individual jobs with the environment activated
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+python -m scripts.research EDA
+python -m scripts.research E01 --repeats 10
+python -m scripts.research E08
 # Only after reviewing and locking E08
-python -m backend.research E12
+python -m scripts.research E12
 ```
 
 Use the same command with E02 through E07, E09, E10 or E11 for the other protocols. E01 and E02 use M1 with lambda 0.01 and training fold zero for validation. Timed cases include warmup and repeated untraced solves. Elapsed time per accepted step divides total solver time by accepted iterations. Traces, curvature and single-step tracemalloc peaks are separate runs. Traced allocation peaks may omit native BLAS workspace and exclude the input arrays. E12 stores fixed-model test resamples and calibration bin components. They exclude refitting uncertainty.
 
-Reload after generation. E08 supplies /api/training, /api/studio/predict and /api/sensitivity. The /api/evaluation endpoint returns E12 metrics only when the saved model matches E08. Model intelligence uses E09 for regularization diagnostics. Open Saved configuration under Results to inspect /api/configuration/{key} without downloading a full trace. /api/experiments lists states and /api/artifacts/{key} serves allowlisted JSON up to 128 MiB per file. Optional team EDA.json uses id EDA, hash equal to the source fingerprint and a nonempty result with aggregate data only. Keep local artifacts trusted and free of private inputs.
+## Inspecting the application
+
+- Reload after generation. GET /api/health distinguishes API availability from E08 readiness. GET /api/experiments lists states. GET /api/views/{key} returns display data. GET /api/artifacts/{key} serves validated, allowlisted JSON up to 128 MiB per file. Files are parsed locally, so peak memory can exceed their on-disk size. GET /api/configuration/{key} returns saved experiment metadata. Missing files return 404 and invalid files return 409. Keep the artifacts folder trusted.
+- GET /api/training loads E08. POST /api/studio/predict and /api/sensitivity accept the same eight inputs as the legacy example below. Response version 2 includes an ordered input vector, imputation values, model fingerprint, term calculations, probability, decision and local changes. Inspect the typed schema in /docs. Only the original lesson uses /api/model and /api/predict.
+- GET /api/evaluation and /api/views/E12 check the E08 model before returning evaluation. The latter includes tie-aware curves, bin counts, errors and a development-prevalence baseline. The saved artifact contains sorted labels, probabilities and logits for reproducibility without patient measurements. AUC uses logits to avoid sigmoid saturation ties. Uncertainty from the fixed-model bootstrap excludes model selection and refitting. No clinical or causal inference is supported.
+- backend/experiments/eda.py produces separate development and full summaries using 12 common histogram bins per feature across classes. Statistics exclude unmeasured entries. Association matrices use pairwise observed rows, tied average ranks and sample covariance. VIF uses median-filled columns and returns null for constant or numerically redundant terms. Outlier counts use 1.5 interquartile ranges. Duplicates remain in the data.
+- E11 uses identical folds and penalty 0.01 for the recorded, mean, median, five-indicator and three ablation variants. These diagnostic comparisons do not expand the E08 selection grid. E09 displays paths for the fixed M1 representation.
+- The solver records termination and work counts. Rank checks and the FD positive-definiteness guard are part of solver time. A singular, indefinite or non-descent step stops the affected method. Only explicitly damped methods retry rejected steps. A separating coefficient vector invalidates a small-gradient convergence claim for unregularized fits. This witness check cannot exclude every form of quasi-separation. backend/experiments/inspection.py replays first, middle and final states on a separate objective for designs with at most 33 parameters. Large designs retain final curvature. Step diagnostics use the accepted correction and step size.
+- backend/experiments/timing.py summarizes successful samples with quartiles and median. Failed runs remain recorded. Scaling fits require five distinct valid sizes. The log-log display uses successful medians. Traces use separate instrumented runs. Larger curves are subsampled for display. Inspect saved files for full values.
+
+For a demonstration, start with readiness and the source hash, compare EDA populations, enter synthetic measurements with insulin blank, and expand the prediction trace. Compare E01 and E02 in Optimization, inspect curvature checkpoints, review validation and locked evaluation separately, then inspect scaling, separation and provenance. The browser fixture command uses reduced synthetic cases for all twelve views and checks resume without producing team results.
 
 The team reviews code, runs assessed experiments, computes timing summaries and log-log slopes, and prepares its own plots, tables, derivations, interpretations, report, presentation and required AI-use record. The sections below document the original project. The original training command overwrites backend/model.json and is unnecessary for Curvance.
 
