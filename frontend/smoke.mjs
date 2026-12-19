@@ -101,11 +101,11 @@ try {
       await click('nav a',i)
       await until(`document.querySelector('nav a[aria-current]')?.hash==='#${page}'`)
       await fits()
-      assert.ok(!await evaluate("/E(0[1-9]|1[0-2])\\b|python -m|SHA-256|AI255TBC/.test(document.body.innerText)"))
+      assert.ok(!await evaluate("/E(0[1-9]|1[0-2])\\b|M[0-5]\\b|python -m|SHA-256|AI255TBC/.test(document.body.innerText)"))
       if(i===0){
         await until("!!document.querySelector('.stage canvas')")
         await click('.race-bar .primary')
-        if(mode==='missing'||mode==='stale')await visible('incompatible')
+        if(mode==='missing'||mode==='stale')await visible(mode==='missing'?'Results unavailable':'Results out of date')
         if(mode==='loaded'){
           await visible('Final iterate diagnostics')
           await pause(1500)
@@ -121,7 +121,7 @@ try {
         assert.ok(!await evaluate("!!document.querySelector('.actual')"))
         if(mode==='missing'||mode==='stale'){
           assert.ok(await evaluate("document.querySelector('form button').disabled"))
-          await visible(mode==='missing'?'No validated results':'out of date')
+          await visible(mode==='missing'?'Model unavailable':'Model out of date')
         }
       }
       if(mode!=='loaded')continue
@@ -177,11 +177,10 @@ try {
           await fits()
         }
         await click('.tabs button',3)
-        for(const key of ['E05','E06','E07','E09','E10']){
+        for(const key of ['E05','E06','E07','E10']){
           await select('.picker select',key)
           await until("!!document.querySelector('main figure')")
-          if(key==='E06')await visible('singular')
-          if(key==='E09')await visible('M1 coefficient paths')
+          if(key==='E06')await visible('Singular Hessian')
           await fits()
         }
       }
@@ -193,10 +192,12 @@ try {
         await click('.tabs button',2)
         await visible('Calibration bin counts')
         await click('.tabs button',3)
+        await visible('Regularization coefficient paths')
+        await select('.picker select','E11')
         await visible('Compare a fitted term')
         await select('main label:not(.picker) select','insulin')
         await visible('Excluded')
-        assert.ok(!await evaluate("document.body.innerText.includes('M1 coefficient paths')"))
+        assert.ok(!await evaluate("document.body.innerText.includes('Regularization coefficient paths')"))
       }
       await fits()
     }

@@ -36,25 +36,32 @@ def health():
                         for i, f in enumerate(FEATURES)])
 
 
+def has_failures(key, result):
+    """A scientific outcome, not a software error: some run did not converge."""
+    if key == "E08":
+        return any(c["status"] != "converged" for c in result["search"])
+    if key == "EDA" or not isinstance(result, list):
+        return False
+    for case in result:
+        for run in case.get("runs", []) + [case.get("fit", {}), case.get("cv", {})]:
+            if (run.get("failure") or run.get("status", "converged") != "converged"
+                    or any(s["status"] != "converged" for s in run.get("samples", []))):
+                return True
+    return False
+
+
 @router.get("/experiments")
 @router.get("/artifacts")
 def index():
+    """Per-experiment readiness. One unreadable file never hides the others."""
     states = {}
     for key in IDS + ["EDA"]:
         try:
             result = artifact(key)["result"]
-            states[key] = "Available"
-            if key != "EDA" and isinstance(result, list):
-                for case in result:
-                    for run in case.get("runs", []) + [case.get("fit", {}), case.get("cv", {})]:
-                        if (run.get("failure") or run.get("status", "converged") != "converged"
-                                or any(s["status"] != "converged" for s in run.get("samples", []))):
-                            states[key] = "Contains failures"
-            if key == "E08" and any(c["status"] != "converged" for c in result["search"]):
-                states[key] = "Contains failures"
+            states[key] = "Contains failures" if has_failures(key, result) else "Available"
         except HTTPException as exc:
             states[key] = exc.detail
-        except (AttributeError, KeyError, TypeError):
+        except Exception:
             states[key] = "Invalid artifact"
     return states
 

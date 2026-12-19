@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
-import {api,message} from '../services/api.js'
-import {Bars,Comparison,fmt} from '../components/Results.jsx'
+import {api} from '../services/api.js'
+import {Bars,Comparison,Notice,fmt,percent} from '../components/Results.jsx'
+import {term} from '../services/labels.js'
 import {example,unit,name,increment,payload,dragValue,directParts,radius,logistic,validateAnswer} from '../services/prediction.js'
 
 function Sigmoid({answer}){
@@ -37,7 +38,7 @@ function Flower({schema,values,answer,change}){
         const angle=(j-2)*Math.PI/4, dx=Math.cos(angle),dy=Math.sin(angle)
         const x=200+86*dx,y=162+86*dy,part=parts[j]
         const v=values[f.key], missing=f.optional&&(v===''||Number(v)===0)
-        const text=['Pregnancies','Glucose','Pressure','Skin','Insulin','BMI','Pedigree','Age'][j]
+        const text=term(f.key,true)
         return <g key={f.key} className="petal" tabIndex="0" role="slider" aria-label={name(f.key)}
           aria-valuemin={f.limits[0]} aria-valuemax={f.limits[1]} aria-valuenow={Number(v)}
           aria-valuetext={missing?'Missing':v+' '+unit(f)} onFocus={()=>set(j)} onBlur={()=>set(null)}
@@ -62,14 +63,14 @@ function Flower({schema,values,answer,change}){
         </g>
       })}
       <circle cx="200" cy="162" r="51" className="core"/>
-      <text x="200" y="170" textAnchor="middle" className="pct">{answer?(answer.probability*100).toFixed(1)+'%':'—'}</text>
+      <text x="200" y="170" textAnchor="middle" className="pct">{answer?percent(answer.probability):'—'}</text>
     </svg>
     <p className="petal-info">{active==null?'Drag a bubble left or right to adjust a measurement.':
       name(schema[active].key)+' · '+(values[schema[active].key]||'Missing')+' '+unit(schema[active])+(answer?' · Direct contribution '+(parts[active]===null?'excluded':fmt(parts[active])):'')}</p>
   </>
 }
 
-export default function Predict({schema,available,status,model}){
+export default function Predict({schema,available,request,state}){
   const [values,edit]=useState(example),[answer,set]=useState(null),[error,fail]=useState('')
   const [busy,wait]=useState(false)
   const seq=useRef(0),timer=useRef(),live=useRef(false)
@@ -87,7 +88,12 @@ export default function Predict({schema,available,status,model}){
       const result=await api('studio/predict',input)
       if(id===seq.current){set(validateAnswer(result));live.current=true}
     }catch(e){
-      if(id===seq.current)fail(/artifact|E08|E12/i.test(e.message)?message({error:e.message}):e.message)
+      if(id===seq.current){
+        if(e.kind==='network'||e.kind==='server') fail('Unable to connect. Try again.')
+        else if(e.kind==='missing'||e.kind==='outdated') fail('Model unavailable.')
+        else if(e.kind==='invalid') fail('Please check the measurement.')
+        else fail(e.message||'Unable to complete prediction.')
+      }
     }finally{if(id===seq.current)wait(false)}
   }
   function change(key,value,drag=false){
@@ -101,8 +107,7 @@ export default function Predict({schema,available,status,model}){
   return <div id="predict">
     <div className="split">
       <div className="panel">
-        <h3>Measurements</h3>
-        <p className="note">Synthetic example values. These are neither medical recommendations nor dataset medians.</p>
+        <h3>Example measurements</h3>
         <form noValidate onSubmit={e=>{e.preventDefault();predict(values)}}>
           {schema.map(f=><div className="measurement" key={f.key}>
             <label htmlFor={f.key}>{name(f.key)}<small>{unit(f)}</small></label>
@@ -114,15 +119,15 @@ export default function Predict({schema,available,status,model}){
           <p className="note">Blank or zero optional measurements use fitted imputation. Zero pregnancies is valid.</p>
           <div className="row"><button className="primary" disabled={!available||busy}>{busy?'Predicting…':'Predict'}</button>
             <button type="button" onClick={reset}>Reset</button></div>
-          {!available&&<p role="status">Model unavailable · {status}</p>}
+          {!available&&<Notice request={request} state={state} what="Model"/>}
           {error&&<p role="alert">{error}</p>}
         </form>
       </div>
       <div className="panel">
         <Flower {...{schema,values,answer,change}}/>
         {answer&&<div aria-live="polite" className="estimate">
-          <b>Positive outcome · {(answer.probability*100).toFixed(2)}%</b>
-          <p>Class {answer.classification} · threshold {answer.threshold} · logit {fmt(answer.logit)}</p>
+          <b>Positive outcome · {percent(answer.probability,2)}</b>
+          <p>{answer.classification?'Positive':'Negative'} classification · threshold {percent(answer.threshold,0)} · logit {fmt(answer.logit)}</p>
           {Object.entries(answer.imputed_values).map(([key,v])=><p key={key}>{name(key)} · {answer.imputation} {fmt(v)} {unit(schema.find(f=>f.key===key))}</p>)}
           {!!answer.outside.length&&<p>Outside training range · {answer.outside.map(name).join(', ')}</p>}
         </div>}
@@ -130,17 +135,17 @@ export default function Predict({schema,available,status,model}){
       </div>
     </div>
     {answer&&<>
-      <p className="verdict">The probability describes the recorded outcome. It cannot establish causation or predict future onset.</p>
+      <p className="verdict">Estimated outcome probability from the fitted model. This is not a medical diagnosis and does not establish future disease onset.</p>
       <div className="split">
-        <div><Bars signed title="Additive logit contributions · dimensionless" entries={[['Intercept',answer.intercept],...answer.terms.map(t=>[name(t.feature),t.contribution])]}/>
-          <p>Blue decreases the logit and orange increases it. Bubble area shows only direct terms. Derived terms stay separate.</p></div>
+        <div><Bars signed title="Additive logit contributions · dimensionless" entries={[['Intercept',answer.intercept],...answer.terms.map(t=>[term(t.feature),t.contribution])]}/>
+          <p>Blue decreases the logit and orange increases it. Bubble area reflects direct terms; derived terms are shown separately.</p></div>
         <div><Bars signed title="Local probability change per input unit" entries={schema.filter(f=>answer.sensitivity[f.key]!=null).map(f=>[name(f.key)+' / '+unit(f),answer.sensitivity[f.key]])}/>
           <Bars signed title="Finite changes in probability" entries={Object.entries(answer.contrasts).map(([k,v])=>[name(k)+' '+(v.change>0?'+1':'−1')+(k==='age'?' year':''),v.difference])}/></div>
       </div>
-      <details><summary>Calculation trace · {model.name}</summary>
-        <p>Intercept {answer.intercept} · total logit {answer.logit} · probability {answer.probability}</p>
-        <Comparison title={model.name==='M0'?'Unscaled inputs':'Standardized values are dimensionless'} headers={['Term','Group','Transformed','Center','Scale','Value','Coefficient','Contribution']}
-          rows={answer.terms.map(t=>[name(t.feature),t.feature.endsWith('²')?'Polynomial':t.feature.startsWith('log1p')?'Logarithmic':t.group,t.transformed,t.center,t.scale,t.value,t.coefficient,t.contribution])}/>
+      <details><summary>Calculation trace</summary>
+        <p>Intercept {fmt(answer.intercept)} · total logit {fmt(answer.logit)} · probability {fmt(answer.probability)}</p>
+        <Comparison title="Term-by-term calculation" headers={['Term','Group','Transformed','Center','Scale','Value','Coefficient','Contribution']}
+          rows={answer.terms.map(t=>[term(t.feature),t.feature.endsWith('²')?'Polynomial':t.feature.startsWith('log1p')?'Logarithmic':t.group,t.transformed,t.center,t.scale,t.value,t.coefficient,t.contribution])}/>
       </details>
     </>}
   </div>

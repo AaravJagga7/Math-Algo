@@ -1,12 +1,44 @@
-import {useState} from 'react'
+import {useContext,useState} from 'react'
 import {segments} from '../services/research.js'
+import {Refresh,notice} from '../services/api.js'
+import {field,status} from '../services/labels.js'
 
 export const fmt = x => x == null ? 'Undefined' : typeof x === 'number' ? Number(x.toPrecision(5)).toString() : String(x)
 const colors=['#6ea8ff','#ff8a4c','#b7a6ff','#f4c46d','#78d7cd','#db91c3','#fff','#a8a8a8']
 
+export const percent = (x, digits = 1) => Number.isFinite(x) ? (100*x).toFixed(digits)+'%' : '—'
+
 export function Fields({data={}}) {
   return <dl>{Object.entries(data).filter(([,v])=>v===null || typeof v!=='object').map(([k,v])=>
-    <div key={k}><dt>{k.replaceAll('_',' ')}</dt><dd>{fmt(v)}</dd></div>)}</dl>
+    <div key={k}><dt>{field(k)}</dt><dd>{k==='status'?status(v):fmt(v)}</dd></div>)}</dl>
+}
+
+/** Scores with an explicit display kind: share of records or a plain decimal. */
+export function Scores({items}) {
+  return <dl>{items.map(([label,value,kind='plain',note])=>
+    <div key={label}><dt>{label}</dt><dd>{value==null?'—':kind==='percent'?percent(value):fmt(value)}</dd>
+      {note&&<small>{note}</small>}</div>)}</dl>
+}
+
+/** Actual classes in rows, predicted classes in columns. */
+export function Confusion({tn,fp,fn,tp}) {
+  const cell=(label,count,tone)=><td className={tone}><small>{label}</small><b>{count}</b></td>
+  return <div className="confusion" role="region" aria-label="Confusion matrix">
+    <table><thead><tr><td/><th scope="col">Predicted negative</th><th scope="col">Predicted positive</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Actual negative</th>{cell('True negative',tn,'good')}{cell('False positive',fp,'bad')}</tr>
+        <tr><th scope="row">Actual positive</th>{cell('False negative',fn,'bad')}{cell('True positive',tp,'good')}</tr>
+      </tbody></table>
+  </div>
+}
+
+/** One short sentence for an unavailable request, with a retry that rereads what exists. */
+export function Notice({request,state,what='Results'}) {
+  const refresh=useContext(Refresh)
+  const text=notice(request,state,what)
+  const waiting=text==='Loading…'
+  return <p role="status" className="notice">{text}
+    {!waiting&&<button type="button" onClick={()=>{request?.retry?.();refresh()}}>Retry</button>}</p>
 }
 
 export function Comparison({title,headers,rows}) {

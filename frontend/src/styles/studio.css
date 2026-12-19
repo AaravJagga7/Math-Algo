@@ -54,11 +54,14 @@
 .matrix button:focus-visible {opacity:1!important;outline:2px solid white}
 .studio .playback input {flex:1;min-width:6rem}
 .studio .playback output {min-width:8rem}
-.studio .confusion {display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:.7rem 0}
-.studio .confusion div {background:var(--cream);padding:1.1rem;font-size:1.1rem}
-.studio .confusion b {float:right}
-.studio .confusion div:first-child,.studio .confusion div:last-child {color:var(--blue)}
-.studio .confusion div:nth-child(2),.studio .confusion div:nth-child(3) {color:var(--red)}
+.studio .confusion {margin:.7rem 0;border:var(--b);overflow:auto}
+.studio .confusion table {width:100%}
+.studio .confusion td {min-width:8rem}
+.studio .confusion td.good {background:var(--cream);color:var(--blue)}
+.studio .confusion td.bad {background:var(--cream);color:var(--red)}
+.studio .confusion td small {display:block;color:var(--soft);font-weight:400}
+.studio .confusion td b {font-size:1.15rem}
+.studio .notice {display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;color:var(--soft);margin-block:1rem}
 .studio .measurement {display:grid;align-items:center;grid-template-columns:1fr auto 6.2rem;gap:1rem;border-top:var(--b);padding:.65rem 0}
 .measurement small {display:block;font-size:.8rem}
 .measurement .missing {color:var(--soft);font-size:.83rem}

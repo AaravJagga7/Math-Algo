@@ -1,14 +1,10 @@
+import {term} from './labels.js'
 export const example={
   pregnancies:'2', glucose:'120', blood_pressure:'72', skin_thickness:'23',
   insulin:'80', bmi:'28.5', pedigree:'0.450', age:'33'
 }
-export const labels={
-  pregnancies:'Number of pregnancies',glucose:'2-hour plasma glucose',
-  blood_pressure:'Diastolic blood pressure',skin_thickness:'Triceps skinfold thickness',
-  insulin:'2-hour serum insulin',bmi:'Body mass index',pedigree:'Diabetes pedigree function',age:'Age'
-}
 export const unit=f=>f.key==='pedigree'?'dimensionless':f.unit
-export const name=key=>labels[key]||key.replaceAll('_',' ')
+export const name=key=>term(key)
 export const increment=key=>key==='pedigree'?.001:key==='bmi'?.1:1
 
 export function payload(schema,values){
