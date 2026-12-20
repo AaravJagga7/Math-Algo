@@ -114,7 +114,7 @@ try {
       }
       if(i===1){
         assert.equal(await evaluate("document.querySelectorAll('input[type=number]').length"),8)
-        assert.equal(await evaluate("document.querySelectorAll('input[type=checkbox]').length"),5)
+        assert.equal(await evaluate("document.querySelectorAll('input[type=checkbox]').length"),0)
         assert.deepEqual(await evaluate("[...document.querySelectorAll('.measurement small')].map(n=>n.textContent)"),
           ['count','mg/dL','mmHg','mm','µU/mL','kg/m²','dimensionless','years'])
         assert.deepEqual(await evaluate("[...document.querySelectorAll('input[type=number]')].map(n=>n.value)"),['2','120','72','23','80','28.5','0.450','33'])
@@ -130,7 +130,8 @@ try {
         await until("!!document.querySelector('.actual') && !!document.querySelector('.estimate')")
         await visible('Additive logit contributions')
         await capture(page,width)
-        await click('.missing input',3)
+        await evaluate(`(()=>{const n=document.querySelector('#insulin'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,''); n.dispatchEvent(new Event('input',{bubbles:true}))})()`)
+        await visible('Blank optional measurements use fitted imputation')
         await click('form .primary')
         await visible('2-hour serum insulin · median')
         await evaluate("document.querySelector('.flower .petal').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))")

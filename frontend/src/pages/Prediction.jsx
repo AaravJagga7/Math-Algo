@@ -111,12 +111,10 @@ export default function Predict({schema,available,request,state}){
         <form noValidate onSubmit={e=>{e.preventDefault();predict(values)}}>
           {schema.map(f=><div className="measurement" key={f.key}>
             <label htmlFor={f.key}>{name(f.key)}<small>{unit(f)}</small></label>
-            {f.optional&&<label className="missing"><input type="checkbox" checked={values[f.key]===''}
-              aria-label={'Missing '+name(f.key)} onChange={e=>change(f.key,e.target.checked?'':example[f.key])}/> Missing</label>}
-            <input type="number" id={f.key} name={f.key} required={!f.optional} value={values[f.key]} placeholder="Missing"
+            <input type="number" id={f.key} name={f.key} required={!f.optional} value={values[f.key]} placeholder={f.optional?'Optional':undefined}
               min={f.limits[0]} max={f.limits[1]} step={f.key==='pregnancies'?1:'any'} onChange={e=>change(f.key,e.target.value)}/>
           </div>)}
-          <p className="note">Blank or zero optional measurements use fitted imputation. Zero pregnancies is valid.</p>
+          {schema.some(f=>f.optional&&values[f.key]==='')&&<p className="note">Blank optional measurements use fitted imputation.</p>}
           <div className="row"><button className="primary" disabled={!available||busy}>{busy?'Predicting…':'Predict'}</button>
             <button type="button" onClick={reset}>Reset</button></div>
           {!available&&<Notice request={request} state={state} what="Model"/>}

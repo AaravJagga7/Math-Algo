@@ -1,6 +1,7 @@
 # upload only what the site and the API need
 /*
 !/api
+!/artifacts
 !/backend
 !/data
 !/frontend

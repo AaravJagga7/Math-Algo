@@ -4,6 +4,6 @@
   "installCommand": "npm ci --prefix frontend",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
-  "functions": { "api/index.py": { "includeFiles": "{backend/model.json,backend/*.py,logreg.py}" } },
+  "functions": { "api/index.py": { "includeFiles": "{backend/model.json,backend/**/*.py,data/pima-indians-diabetes.csv,artifacts/*.json,logreg.py}" } },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }]
 }
